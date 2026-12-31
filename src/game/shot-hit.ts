@@ -109,7 +109,9 @@ export function advanceShot(g: Game, s: Shot, px: number, py: number): boolean {
     const power = (s.volley?.has(f.id) ? 0.7 : 1) * (s.returning && s.back ? 0.5 : 1) * (s.hops ? 0.75 ** s.hops : 1);
     const hit = power !== 1 ? { ...s.hit, dmg: s.hit.dmg * power } : s.hit;
     if (s.look === 'arrow' || s.look === 'greatarrow') hit.bowshot = Math.atan2(s.vy, s.vx);
-    const landed = hitFoe(g, f, weak ? openJoint(g, f, hit) : part ? sideHit(g, f, hit, part) : hit, px, py);
+    // 飛来した側も弾の先端が触れた一点から取る。前の刻みの長さで金具が外れたり外れなかったりしない。
+    const landed = weak ? hitFoe(g, f, openJoint(g, f, hit), s.x, s.y) :
+      hitFoe(g, f, part ? sideHit(g, f, hit, part) : hit, px, py);
     if (landed) s.volley?.add(f.id);
     if (landed && g.horde && f.horde && !s.hit.facility) {
       if (s.bankPost) afterBank(g, s.bankPost, s.x, s.y, s.banks === undefined);

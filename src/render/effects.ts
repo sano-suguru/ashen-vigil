@@ -160,6 +160,13 @@ export class Effects {
       this.puff(x, y, 15, this.calm ? 3 : 7, [211, 204, 176], { dir: a, spread: 0.05, r: 14, up: 14, v: r, drag: 0.3, grav: 26, s: 1.22, life: 0.84 });
       return;
     }
+    if (e.k === 'unfasten') {
+      this.puff(x,y,e.z ?? 12,7,e.text === 'kiln' ? [197,118,53] : [176,148,89],{dir:a, v:71, up:51, life:0.46, grav:320, s:2.3});
+      this.quake(0.24,a); return;
+    }
+    if (e.k === 'fallingBlade' || e.k === 'netCastOff' || e.k === 'draught' || e.k === 'cofferFall') {
+      this.play(e.k,x,y,a,r); return;
+    }
     if (e.k === 'joint') {
       this.puff(x, y, e.z ?? 12, 6, [248, 202, 122], { dir: a, up: 66, grav: 224, v: 43, glow: 0.32, life: 0.28 });
       this.play('spark', x, y, a, 24, { z: e.z }); return;

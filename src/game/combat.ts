@@ -1,3 +1,4 @@
+import { canLoosen, shedLoad } from './loosen';
 import { count } from './duel';
 import { structureCells } from './structure-cells';
 import { BUILDS } from './builds';
@@ -147,7 +148,9 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   }
   const match = affinity(f, h.type);
   let k = 1 + match;
+  const breaks = f.giant && canLoosen(f,h,fx,fy);
   if (braced(f)) k *= shell(f, h, dir);
+  if (breaks) k *= 1.52;
   // 盾や門扉は、正面からの一打を受け止める。背か、崩れた時に通る。
   if (!h.bypass && !(f.cds.shatter > 0) && f.guard > 0 && f.state !== 'stagger') {
     const d = dir + Math.PI - f.heading;
@@ -223,9 +226,10 @@ export function hitFoe(g: Game, f: Foe, h: Hit, fx: number, fy: number): number 
   if (h.slow) f.slow = Math.max(f.slow, h.slow * (f.rank === 3 ? 0.4 : 1));
   if (h.root) bindFeet(f, h.root * resist);
   if (h.mark) f.mark = Math.max(f.mark, h.mark);
+  if (breaks) shedLoad(g,f,h);
   pressPoise(g, f, (h.poise ?? 0) * (h.hazard ? 1 : 1 + st.poiseDmg / 100), h);
-  if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);
   if (!h.hazard) {
+    if (h.leech || (st.leech > 0 && !h.far)) drain(g, h, wound);
     if (f.hunt && !h.far && f.hp>0) g.errands.get(f.hunt)?.rule?.struck?.(g,h);
     struck(g, f, h);
     h.onHit?.(g, f, dmg);

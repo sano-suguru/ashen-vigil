@@ -66,6 +66,7 @@ import { drainLevel, hasDrain } from '../game/draining';
 import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
+import { looseHint } from './giant-parts';
 import { against, chooseFoe, fromStop, opponents, weakness } from './opponents';
 import { charge, lampTarget, markArt, markedArt, skillPrice, spiritLine, spiritNumber } from './skill-support';
 import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText } from './describe';
@@ -1164,7 +1165,7 @@ export class Ui {
       }
       const guest = hd && comingCompany(hd);
       if (guest) signs.push(el('h3', '', `${hd.lull > 0 ? '次の' : ''}増援　${guest.name}`), el('div', 'small', guest.hint));
-      if (q.front) signs.push(el('h3', '', key('giant', FOES[q.front.giant].name)));
+      if (q.front) signs.push(el('h3', '', key('giant', FOES[q.front.giant].name)), el('div', 'small', looseHint(q.front.giant)));
       signs.push(el('div', 'small', '守り切れば、次のどれかが付いた逸品を得る。'),
         links(spoilsOfRaid(q)),
         el('div', 'small', '灯を6割より多く残せば、逸品がもう一点。'));
@@ -1177,7 +1178,9 @@ export class Ui {
         links(group.find));
     }
     for (const f of g.foes) if (TROPHY[f.kind] && g.flags[`known:${f.kind}`] && f.state !== 'dead' && !f.horde) {
-      signs.push(el('h3', '', FOES[f.kind].name), links(TROPHY[f.kind], 'small gold'));
+      signs.push(el('h3', '', FOES[f.kind].name), el('div', 'small', looseHint(f.kind, f.loosed)),
+        el('div', 'small', f.loosed ? '部位を壊した。三つの細工が付く見込みが上がった。' : '部位を壊すと、三つの細工が付いた逸品を落としやすい。'),
+        links(TROPHY[f.kind], 'small gold'));
     }
     const duel = lastDuel(g);
     const report = duel && btn('前の戦い　' + BOSSES[duel.lord].title, () => {

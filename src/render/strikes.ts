@@ -293,6 +293,66 @@ function circlingBlade(high: boolean): Strike {
 }
 
 export const STRIKES: Record<string, Strike> = {
+  // 斬り飛ばされた刃は立った時より低く、円を描いたあと麦わらごと土へ刺さる。
+  fallingBlade: D({ n: 9, fps: 21, turn: 16, up: 41, reach: r => r + 16,
+    air(s,f,r) {
+      const t = (f+1)/9, a = Math.min(6.26,8.2*t) + 0.69, z = 1+30*Math.max(0,1-1.54*t*t);
+      const at = (d: number, turn: number, h: number): P3 => [d*Math.cos(a+turn),d*Math.sin(a+turn),z+h];
+      if (f<8) {
+        slash(s,{r:r-3,w:6,z,a0:a-1.77,a1:a,head:1,tail:0.2,glow:0.3,keep:1-t});
+        slash(s,{r:r-20,w:2.4,z:z+2,a0:a-1.4,a1:a,head:1,tail:0.1,glow:0,keep:1-t});
+      }
+      s.line(at(r*0.37,-0.08,1),at(r*0.83,0,6),WOOD[1],4);
+      s.line(at(r*0.42,-0.08,2),at(r*0.68,-0.04,6),WOOD[0],1);
+      const blade = Array.from({length:7},(_,i)=>({p:at(r*(0.8+0.035*i),0.035*i-0.014*i*i,6-i*0.85),w:7-i}));
+      s.stroke(blade,(_t,d)=>d>0.66?STEEL[1]:STEEL[3]);
+      if (f>4) for (let i=0;i<13;i++) {
+        const q = (f-4)/5, b=rand(i)*0.4-0.2, d=r-31+rand(i,3)*29;
+        s.line(at(d,b,2+26*q*(1-q)),at(d-9,b+q*0.08,2+52*q*(1-q)),i%3?0xb28847:0x896739,1,2);
+      }
+    } }),
+  // 断った左右の網が船首まで一気に巻き取られる。
+  netCastOff: D({n:9,fps:22,turn:16,reach:r=>r+17,up:36,
+    air(s,f,r) {
+      const t = f/8, d = r*(1-0.91*t*t);
+      for (const sign of [-1,1]) {
+        const at = (u:number,b:number):P3 => {
+          const a=sign*(0.21+u*2.46), len=d*b;
+          return [Math.cos(a)*len, Math.sin(a)*len, (2+Math.sin(u*3.14)*t*23)*b+(1-b)*16];
+        };
+        twine(s,Array.from({length:14},(_,j)=>at(j/13,1)),1.32);
+        for(let i=0;i<9;i++) {
+          const u = i/8;
+          s.line(at(u,1),at(u+0.19,0.33),i%2?0x5f7164:0xa29170,1);
+          s.line(at(u,1),at(u-0.19,0.33),0x968263,1);
+          if (i%2===0) s.put(at(u,1),0xd2c4a1,0,3,2);
+        }
+        for (let i=0;i<3;i++) s.line(at(i/2,1),[0,sign*9,17],0x6c644c,2,1);
+      }
+    } }),
+  draught: D({n:9,fps:21,turn:32,up:39,reach:r=>r+22,
+    air(s,f,r){
+      for(let i=0;i<46;i++){
+        const p=rand(i,1),t=(f+1-p*3)/7;
+        if (t<=0||t>=1) continue;
+        const d=(r-4)*(1-(1-t)**3)*(0.38+0.62*rand(i,6)), side=(rand(i,2)-0.5)*45;
+        const z=4+(1-t)*15+t*t*rand(i,3)*20, q=Math.sin(t*3.14), w=2+5*q*rand(i,2);
+        s.line([Math.max(0,d-26),side*0.84,z-2],[Math.max(1,d),side,z],t>0.48?SMOKE[i%3]:FIRE[3]+G,w*0.46,w);
+        if(t<0.54)s.put([d,side,z+1],FIRE[i%3],0.66,3,2);
+      }
+    } }),
+  cofferFall: D({n:10,fps:21,turn:16,reach:r=>r+10,up:65,front:8,
+    air(s,f,r) {
+      if (f<6) {
+        const t=f/6, z=51*(1-t*t), x=-15*(1-t), y=-5*(1-t);
+        s.line([x-5,y,z],[x+5,y,z-3+4*t],0x4e3924,10);
+        s.line([x-5,y,z+4],[x+5,y,z+1+4*t],0xb4944b,5);
+        s.line([x,y,z+4],[x,y,z+11],0xf2d696,2);
+      } else for(let i=0;i<10;i++) {
+        const a=i*0.628, d=r*(f-5)/4;
+        s.line([d*Math.cos(a),d*Math.sin(a),1], [d*Math.cos(a),d*Math.sin(a),8-1.4*(f-6)],HOLY[1]+G,1,2);
+      }
+    } }),
   armorSpin: circlingBlade(true), armorReap: circlingBlade(false),
   sickle: D({ n: 6, fps: 24, turn: 16, reach: (r) => r + 9, up: 32,
     air(s, f, r) {

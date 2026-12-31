@@ -55,7 +55,10 @@ export function makeFoe(g: Game, kind: string, x: number, y: number, level: numb
     .filter(t => !def.rooted || !['swift','calling','burning'].includes(t)).slice(0, rank) : []);
   // 大聖堂は続けて二人と戦う。夜の深さで増える体力を二人で分け、最初の旅の強さはそのままにする。
   const extra = o.boss === 'bishop' || o.boss === 'firstkeeper' ? DEPTH.hp / 2 : DEPTH.hp;
-  const max = def.hp * foeHp(level) * hpK * hard.hp * (1 + depthFactor(g.depth) * extra) * (o.horde ? 0.75 : 1);
+  // 探索中の巨体は二手目までに懐へ回れるだけの体力を持たせる。
+  // 大群では周囲に手を取られるので、単独時の上乗せをしない。
+  const load = GIANTS[kind] && !o.horde ? (g.depth ? 1.84 : 1.56) : 1;
+  const max = def.hp * load * foeHp(level) * hpK * hard.hp * (1 + depthFactor(g.depth) * extra) * (o.horde ? 0.75 : 1);
   const f: Foe = {
     id: g.nextId(), kind, def, giant: GIANTS[kind], x, y, vx: 0, vy: 0, r: def.r * big, heading: rng.range(-3.14, 3.14), hp: max, max, level, rank, traits, phase: 0, pace: 1,
     state: 'sleep', pose: 'idle', poseT: 0, poseDur: 1, poseHit: 1, script: null, wait: 0, stateT: 0,

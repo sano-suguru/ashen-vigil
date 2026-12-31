@@ -9,6 +9,7 @@ import { announced, comingCompany, hordeKind } from '../game/hordes';
 import { WOUND_NAMES, type Wound } from '../game/types';
 import { affinity, faced, type Opponent } from '../game/matchup';
 import { lastOpponent } from '../game/return-trip';
+import { looseHint } from './giant-parts';
 import { el, onChoice } from './dom';
 
 interface Choice { id: string; from: string; foe: Opponent; region?: string }
@@ -80,13 +81,6 @@ export function weakness(f: Opponent): string {
   return [up && '弱点　' + up, (f.cds?.shatter ?? 0) > 0 ? '鎧破壊中' : down && '耐性　' + down].filter(Boolean).join('　／　');
 }
 
-const seam: Record<string, string> = {
-  harrow: '鎌の内側へ入り、巻き終える前に膝の縄を斬る。',
-  keel: '水面の泡を横へ避け、噛み損ねた顎の輪を叩く。',
-  kiln: '両拳の間に立ち、火が来る前に背の通風口へ回る。',
-  shrinebearer: '香炉が戻る前に足元へ。腰に垂れる枷を狙う。',
-};
-
 // 印を付けたばかりの未遭遇の相手や、夜の依頼の個体に同じ種の足跡を当てはめない。
 export function fromStop(g: Game, stop?: Stop): string {
   if (!stop || stop.kind === 'relic' || stop.kind === 'chance' || stop.kind === 'land' || stop.kind === 'hunt' || g.tracks[stop.key] !== stop.zone) return '';
@@ -118,7 +112,7 @@ export function chooseFoe(list: Choice[], id: string, pick: (id: string) => void
   const note = weakness(active.foe) || '傷の種類による差なし';
   menu.title = active.from + '　' + active.region + '　' + note;
   const info = el('div', 'past-foe', row, el('div', 'small', note));
-  const gap = seam[active.foe.kind];
-  if (gap) info.append(el('div', 'small', gap + ' 継ぎ目が光る間は体勢を崩しやすい。'));
+  const gap = looseHint(active.foe.kind);
+  if (gap) info.append(el('div', 'small', gap));
   return info;
 }

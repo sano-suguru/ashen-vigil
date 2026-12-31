@@ -282,7 +282,7 @@ export const stuckCel = (dir: number, shadow = false): Cel | null => {
 // 同じ地面を照らす光と、炎の高さ、踏める炭の描き分けを揃える。点けたのが主人公でも油には足を取られる。
 export const hazardous = (p: Patch): boolean => p.team === 'foe' || !!p.hit.hazard && !p.hit.facility;
 
-const PF: Record<Patch['kind'], { n: number; fps: number }> = { fire: { n: 4, fps: 7 }, oil: { n: 2, fps: 2 }, holy: { n: 3, fps: 4 }, rot: { n: 4, fps: 4 }, smoke: { n: 6, fps: 5 }, blood: { n: 1, fps: 1 }, bell: { n: 1, fps: 1 }, ghost: { n: 3, fps: 4 }, caltrops: { n: 1, fps: 1 } };
+const PF: Record<Patch['kind'], { n: number; fps: number }> = { coffer: { n: 1, fps: 1 }, fire: { n: 4, fps: 7 }, oil: { n: 2, fps: 2 }, holy: { n: 3, fps: 4 }, rot: { n: 4, fps: 4 }, smoke: { n: 6, fps: 5 }, blood: { n: 1, fps: 1 }, bell: { n: 1, fps: 1 }, ghost: { n: 3, fps: 4 }, caltrops: { n: 1, fps: 1 } };
 /** 縁の欠けた、地形に沿う形。種ごとに違う。 */
 const lobe = (x: number, y: number, r: number, q: number): number => { const a = Math.atan2(y, x); return Math.hypot(x, y) / (r * (0.8 + 0.34 * noise(Math.cos(a) * 1.8 + 11, Math.sin(a) * 1.8 + 11, q))); };
 /** 火の床に残る物。広い火（火壺）は割れた壺の破片、狭い火（燃え道・野焼き）は踏んだ足跡と散った藁。炎だけにすると、どの火も同じに見える。 */
@@ -292,10 +292,24 @@ function litter(s: Sheet, r: number, q: number): void {
 }
 /** 地面に広がった所。keep は消え際に減る。 */
 export function patchCel(kind: Patch['kind'], r0: number, id: number, t: number, keep: number, foe: boolean): Cel | null {
-  const P = PF[kind], f = Math.floor(t * P.fps + id) % P.n, q = id % 4, r = sizeOf(r0), k = Math.ceil(keep * 4) / 4; if (k <= 0) return null;
+  const P = PF[kind], f = Math.floor(t * P.fps + id) % P.n, q = id % 4, r = kind === 'coffer' ? r0 : sizeOf(r0), k = Math.ceil(keep * 4) / 4; if (k <= 0) return null;
   return cel(`patch|${kind}|${r}|${q}|${f}|${k}|${foe ? 1 : 0}`, () => {
     const s = new Sheet(0, r + 6, 4), cut = (X: number, Y: number): boolean => k < 1 && !dith(X, Y, k);
-    if (kind === 'fire' && !foe) {
+    if (kind === 'coffer') {
+      // 箱は地面に残る。淡い金具と蝋の筋は、矢を落とせる範囲で途切れる。
+      s.plane(0,0,0,r+3,(x,y,X,Y) => {
+        if (cut(X,Y)) return 0;
+        const a = Math.atan2(y,x), d=Math.hypot(x,y);
+        if (Math.abs(d-r0)<1.5 && Math.cos(a*20) > -0.37) return (d>=r0?0x6d4824:0xc8ae6a);
+        if (Math.abs(d-r0+6)<0.9 && Math.cos(a*40)>0.75) return 0xf1d99a+G;
+        if (Math.abs(x) <= 8 && Math.abs(y) <= 6) {
+          if (Math.abs(x)>6.1 || Math.abs(y)>4.2) return 0xb2864b;
+          return Math.abs(x)<1.3 || (Math.abs(y+1)<1&&Math.abs(x)<4) ? 0xe5d492+G : 0x453322;
+        }
+        return d<r0 && noise(x*0.17,y*0.17,q)>0.69 && dith(X,Y,0.21) ? 0x9b7841 : 0;
+      });
+    }
+    else if (kind === 'fire' && !foe) {
       // 味方の残り火は鎮火しかけた炭。主人公が踏むと傷を負う火の床と明るさを分ける。
       s.plane(0, 0, 0, r + 4, (x, y, X, Y) => {
         const d = lobe(x, y, r, q);

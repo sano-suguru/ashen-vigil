@@ -3,9 +3,10 @@ import type { Game } from './game';
 import type { Foe, Mat } from './types';
 import { FOES, type FoeDef } from './foes';
 import { foeXp } from './scale';
+import { LOAD_CHANCE } from './loosen';
 import { GIANTS } from './giants';
 import { compatible, virtuesFor, VIRTUES } from './properties';
-import { makeItem, patternName } from './gear';
+import { BASES, makeItem, patternName } from './gear';
 import { delivery, takenOrder } from './orders';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { HUNTS } from './hunts';
@@ -53,7 +54,7 @@ export function foeDied(g: Game, f: Foe): void {
   def.onDeath?.(g, f);
   if (f.traits.includes('rotting')) g.foePatch('rot', f.x, f.y, 44, 5, def.dmg * 0.3, f.id);
   if (f.traits.includes('burning')) { const { x, y } = f; g.tell(null, circle(x, y, 50), 0.7, false, false, 'ember'); g.after(0.7, () => { foeStrike(g, f, circle(x, y, 50), def.dmg, 'fire', { push: 160 }); g.fx({ k: 'blast', x, y, r: 50, type: 'fire' }); }); }
-  if (!def.nobody) g.bodies.push({ id: f.id, ...(f.hunt ? {hunt:f.hunt} : {}), ...(f.spine ? {spine:f.spine} : {}), ...(f.noLoot ? { raised: true } : {}), kind: f.kind, x: f.x, y: f.y, t: 0, rank: f.rank, used: false, heading: f.heading, dir: f.hitDir, scale: f.scale, tint: f.tint, burial: f.burial });
+  if (!def.nobody) g.bodies.push({ id: f.id, ...(f.loosed ? {loosed:true} : {}), ...(f.hunt ? {hunt:f.hunt} : {}), ...(f.spine ? {spine:f.spine} : {}), ...(f.noLoot ? { raised: true } : {}), kind: f.kind, x: f.x, y: f.y, t: 0, rank: f.rank, used: false, heading: f.heading, dir: f.hitDir, scale: f.scale, tint: f.tint, burial: f.burial });
   if (f.noLoot) return;
   g.gainXp(foeXp(f.level, f.rank) * (def.xp ?? 1));
   loot(g, f);
@@ -92,7 +93,13 @@ export function loot(g: Game, f: Foe): void {
   }
   if (GIANTS[f.kind] && !f.horde) {
     const p = g.zone.near(f.x, f.y, 6, 380);
-    g.dropItem(p.x, p.y, prize(g, f.level, TROPHY[f.kind]));
+    const item = prize(g, f.level, TROPHY[f.kind]);
+    // 一つ目と二つ目はそのまま。元から三つある品には足さない。
+    if (f.loosed && item.virtues.length === 2 && rng.chance(LOAD_CHANCE)) {
+      const options = virtuesFor(item.kind, undefined, BASES[item.base].fam).filter(v => compatible(v.id, item.virtues));
+      if (options.length) item.virtues.push(rng.pick(options).id);
+    }
+    g.dropItem(p.x, p.y, item);
     rollMats(g, f, 4);
     if (rng.chance(0.07 * (1 + luck))) dropUnique(g, p.x, p.y, f.level);
     return;

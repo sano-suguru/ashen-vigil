@@ -224,6 +224,8 @@ export interface Foe {
   /** 歩く時と敵同士で押し合う時に、毎回名前から体格と移動法を引き直さずに済む。 */
   readonly def: import('./foes').FoeDef;
   readonly giant?: (typeof import('./giants').GIANTS)[string];
+  /** 戦場で露出した継ぎ目を外された。骸にも残す。 */
+  loosed?: boolean;
   spine?: import('./eel').Vertebra[];
   swim?: number;
   /** 香炉を放した場所。囚人が押されても錘は予告した線を通る。 */
@@ -342,7 +344,7 @@ export interface Foe {
 }
 
 /** 骸。描画と、骸を使う技が読む。 */
-export interface Body { burial?: number; hunt?: string; spine?: Foe['spine']; id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
+export interface Body { loosed?: boolean; burial?: number; hunt?: string; spine?: Foe['spine']; id: number; raised?: boolean; kind: string; x: number; y: number; t: number; rank: number; used: boolean; heading: number; dir: number; scale: number; tint: number }
 /** まわりを巡る灯。 */
 export interface Orbit {
   watch?: { ready: boolean; target?: { x: number; y: number } };
@@ -422,7 +424,7 @@ export interface Shot {
 export interface Patch {
   from?: number;
   id: number;
-  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost' | 'caltrops';
+  kind: 'fire' | 'oil' | 'holy' | 'rot' | 'smoke' | 'blood' | 'bell' | 'ghost' | 'caltrops' | 'coffer';
   team: 'hero' | 'foe';
   x: number;
   y: number;

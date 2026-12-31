@@ -55,7 +55,7 @@ export function joint(f: Foe) {
   const def = GIANTS[f.kind], [u, v, h] = def.rig(name, frame).clasp;
   const turn = angleIndex(f.heading) * (Math.PI * 2 / ANGLE_STEPS) - Math.PI / 2;
   const c = Math.cos(turn) * GIANT_SIZE, s = Math.sin(turn) * GIANT_SIZE;
-  const out = f.cds.expose > 0 || f.state === 'stagger';
+  const out = !f.loosed && (f.cds.expose > 0 || f.state === 'stagger');
   return { x: f.x + u*c - v*s, y: f.y + u*s + v*c, z: f.z + h*GIANT_SIZE, r: def.weak + (out ? 5 : 0) };
 }
 
@@ -65,6 +65,8 @@ export function jointFaces(f: Foe, p: { x: number; y: number }, fx: number, fy: 
 }
 
 export function openJoint(g: Game, f: Foe, h: Hit, p = joint(f)): Hit {
+  // 跡は体の一部として当たる。外れた金具を繰り返し弱点にできない。
+  if (f.loosed) return { ...h, impact: p };
   if (!(f.cds.clink > 0)) {
     g.fx({ k: 'joint', x: p.x, y: p.y, z: p.z, text: f.kind, a: f.heading });
     f.cds.clink = 0.16;
@@ -75,7 +77,7 @@ export function openJoint(g: Game, f: Foe, h: Hit, p = joint(f)): Hit {
 /** 荷を支えたままでは、小さな連打で踏ん張った足を浮かせにくい。
  * 体を投げ出した直後は誰でも崩せる。鎧砕きで早く開ける手もある。 */
 export function braced(f: Foe): boolean {
-  return !!f.giant && f.state !== 'stagger' && !(f.cds.expose > 0 || f.cds.shatter > 0);
+  return !!f.giant && !f.loosed && f.state !== 'stagger' && !(f.cds.expose > 0 || f.cds.shatter > 0);
 }
 
 export function shell(f: Foe, h: Hit, dir: number): number {
@@ -155,7 +157,7 @@ export function crossing(g: Game, f: Foe, target: { x: number; y: number }, sees
   // 網には踏み込む場所が要るので、ここでは杭を越えない顎の間合いを選ぶ。
   let reach = 65;
   if (free && f.delays.recover <= 0) {
-    for (const m of f.def.moves) if ((f.delays.get(m.id) ?? 0) <= 0) {
+    for (const m of f.def.moves) if ((f.delays.get(m.id) ?? 0) <= 0 && !(f.loosed && (m.id === 'net' || m.id === 'harvest'))) {
       reach = Math.max(reach, m.id === 'net' ? 98 : m.id === 'swinging' ? 130 : m.max);
     }
   }
@@ -229,6 +231,7 @@ function slipway(z: Zone, f: Foe, range: number, dir: number): number {
 // 網を一度見せた後、迂回するたびに同じ杭へ引き返して踏み込み直さない。
 // 綱の予兆が出てから相手が動いた時や壁が置かれた時は、そのまま空振りする。
 function canCast(g: Game, f: Foe): boolean {
+  if (f.loosed) return false;
   if (!f.crossing || f.horde || f.tgt !== g.hero || f.delays.get('net') === undefined) return true;
   const h = g.hero, dx = h.x - f.x, dy = h.y - f.y, range = hypot(dx, dy);
   return range <= JAW + BITE + h.r + slipway(g.zone, f, range, Math.atan2(dy, dx));
@@ -295,8 +298,9 @@ function* crush(g: Game, f: Foe): Script {
     g.tell(f, lane, t, false, false, 'crack');
     yield t;
     impact(g, f, lane, 26, 'blunt', 260, 'kilnstrike');
-    g.foePatch('fire', fist.x, fist.y, 25, 3.5, 5 * f.dmgK, f.id);
+    if (!f.loosed) g.foePatch('fire', fist.x, fist.y, 25, 3.5, 5 * f.dmgK, f.id);
   }
+  if (f.loosed) { yield 0.7; return; }
   // 通風口を開けて息を継ぐ。中央に留まると炉から炎を浴びるが、ここで崩せば止まる。
   const p = place(f, 30, 0), vent = line(p.x, p.y, dir, 180, 24);
   f.cds.expose = 1.3;
@@ -304,7 +308,7 @@ function* crush(g: Game, f: Foe): Script {
   g.tell(f, vent, 1.04, false, false, 'ember');
   g.fx({ k: 'inhale', x: p.x, y: p.y, a: dir });
   yield 1.04;
-  impact(g, f, vent, 21, 'fire', 210, 'bellows', false);
+  if (!f.loosed) impact(g, f, vent, 21, 'fire', 210, 'bellows', false);
   yield 0.92;
 }
 
@@ -328,6 +332,7 @@ function* pendulum(g: Game, f: Foe): Script {
   g.tell(f, s, 1.08, false, false, 'chain');
   yield 1.08;
   impact(g, f, s, 30, 'blunt', 310, 'censer');
+  if (f.loosed) { yield 0.89; return; }
   // 大きく振り切った後は進行方向を横切って戻る。振り子の反対側に立つか、背面へ。
   const t = censerLine(from, 'trail');
   g.tell(f, t, 0.72, false, false, 'ember');
@@ -341,7 +346,7 @@ function* pendulum(g: Game, f: Foe): Script {
 export function greatFoes(): Record<string, FoeDef> {
   return {
     harrow: { name: '麦刈りの巨人', hp: 230, dmg: 20, speed: 49, r: 21, poise: 94, sound: 'wood', near: 32, ai: 'melee', walls: 'break', weak: { fire: 0.32, cut: 0.12 }, xp: 3, moves: [
-      { id: 'harvest', min: 25, max: 105, cd: 3.1, run: reap },
+      { id: 'harvest', min: 25, max: 105, cd: 3.1, when: (_g,f) => !f.loosed, run: reap },
       { id: 'trample', min: 0, max: 45, cd: 2.8, *run(g, f) {
         const p = place(f, 14, -10), s = circle(p.x, p.y, 34);
         pose(f, 'stomp', 1.3, 0.72);
@@ -398,8 +403,9 @@ export function greatFoes(): Record<string, FoeDef> {
       { id: 'slag', min: 0, max: 57, cd: 3, *run(g, f) {
         const s = arc(f.x, f.y, face(g, f), 88, 3.65);
         pose(f, 'spill', 1.98, 0.94);
-        g.tell(f, s, 0.94, false, false, 'ember'); yield 0.94;
-        impact(g, f, s, 25, 'fire', 140, 'blast', false);
+        g.tell(f, s, 0.94, false, false, f.loosed ? 'crack' : 'ember'); yield 0.94;
+        if (f.loosed) impact(g, f, s, 18, 'blunt', 195, 'stomp');
+        else impact(g, f, s, 25, 'fire', 140, 'blast', false);
         f.cds.expose = 1;
         yield 1.04;
       } },
@@ -414,7 +420,7 @@ export function greatFoes(): Record<string, FoeDef> {
         pose(f, 'kneel', 2, 0.9);
         g.tell(f, s, 0.9, false, false, 'ember'); yield 0.9;
         impact(g, f, s, 20, 'holy', -160, 'censer', false);
-        g.foePatch('fire', s.x, s.y, 24, 4, 5 * f.dmgK, f.id);
+        if (!f.loosed) g.foePatch('fire', s.x, s.y, 24, 4, 5 * f.dmgK, f.id);
         f.cds.expose = 1;
         yield 1.1;
       } },

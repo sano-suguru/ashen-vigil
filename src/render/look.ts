@@ -161,7 +161,7 @@ function bossSprite(kind: string, step: number, pose: string, f: Foe | null, wal
   if (!(kind in BOSS_ART)) return null;
   if (f && GIANTS[kind] && pose !== 'down') {
     const { name, frame } = giantPose(f);
-    return bossFigure(kind, step, name, frame);
+    return bossFigure(f.loosed ? kind + ':loose' : kind, step, name, frame);
   }
   if (kind === 'stargazer' && pose === 'chart' && f) {
     const dt = f.poseT - f.poseHit;
@@ -272,7 +272,7 @@ export function bodyShown(g: Game, b: Body, cam: number): Shown {
   const step = viewStep(worldStep(fixed(b.kind) ? Math.PI / 2 : b.heading), cam);
   if (b.used) return { sp: bonesFigure(step), scale: 1 };
   const art = BOSS_ART[b.kind], collapse = Math.min((art?.n.down ?? 1) - 1, Math.floor(b.t / 0.19));
-  const boss = bossSprite(sentinelArt(b.kind, b.tint), step, 'down', null, collapse);
+  const boss = bossSprite(b.loosed ? b.kind + ':loose' : sentinelArt(b.kind, b.tint), step, 'down', null, collapse);
   if (boss) return { sp: boss, scale: art.display ?? (b.rank < 3 ? b.scale : 1) };
   return { sp: undeadFigure(enemyArt(b), step, 'down', 0, variantOf(g, b)), scale: b.scale };
 }

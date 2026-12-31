@@ -47,7 +47,9 @@ export function carvings(g: Game, gear: Gear): Carving[] {
     if (h.lead) meet(h.lead,1200);
   }
   for (const [kind,d] of [...near].sort((a,b) => a[1]-b[1])) {
-    for (const id of [kind,kind+':1']) {
+    const shapes = [kind,kind+':1'];
+    if (d < 700 && kind+':loose' in BOSS_ART) shapes.push(kind+':loose');
+    for (const id of shapes) {
       if (!(id in BOSS_ART)) continue;
       const n = BOSS_ART[id].n;
       for (const pose of Object.keys(n) as BossPose[]) for (let frame=0; frame<n[pose]!; frame++) {

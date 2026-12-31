@@ -20,7 +20,7 @@ function bowleg(m: Model, side: number, root: V3, knee: V3, foot: V3, girth: num
   m.ell(q, foot, girth * 1.25, girth * 1.95, girth * 0.79, ankle);
 }
 
-function harrow(m: Model, p: Pose, f: number) {
+function harrow(m: Model, p: Pose, f: number, loosed = false) {
   const { tilt, v, wind, z, right, leg, clasp } = harrowRig(p, f);
   const swing = p === 'sweep', cut = p === 'chop';
   const lean = p === 'stagger' ? -3 : cut ? 2 - 6 * wind : 4, turn = swing ? -wind : Math.sin(v) * 0.18;
@@ -32,8 +32,18 @@ function harrow(m: Model, p: Pose, f: number) {
     const root = add(hips, [side * 4.5, 0, 0]);
     bowleg(m, side, root, knee, foot, 2.63, C.Oak, C.Iron);
     taper(m, limb(side, true), foot, add(foot, [0, 5.7, -1.74]), 2.4, 0.31, C.Steel);
-    for (let i = -1; i <= 1; i++) m.disk(limb(side, true), add(knee, [0, 0, i]), [0, 0, 1], 3.7, 0.84, () => side < 0 ? C.Straw : C.Leather);
-    if (side < 0) buckle(m, E, clasp, 2.49);
+    if (loosed && side < 0) {
+      // 解けた縄と、膝の中を通していた木の栓。
+      m.cap(E, knee, add(knee, [-4.3, 1.8, 1.4]), 1.42, C.Sap);
+      for (const d of [-1,1]) {
+        const fringe = add(knee,[d * 4,1,-4]);
+        m.cap(E, knee, fringe, 1.25, C.Flax);
+        taper(m,E,fringe,add(fringe,[1,step * 6 + 4,-4.2]),1.33,0.53,C.Straw);
+      }
+    } else {
+      for (let i = -1; i <= 1; i++) m.disk(limb(side, true), add(knee, [0, 0, i]), [0, 0, 1], 3.7, 0.84, () => side < 0 ? C.Straw : C.Leather);
+      if (side < 0) buckle(m, E, clasp, 2.49);
+    }
     m.cap(B, root, add(neck, [side * 5.7, 0, 0]), 2.4, C.Leather);
   }
   m.cap(B, hips, neck, 5.64, mottled(C.Rag, C.Leather));
@@ -73,6 +83,12 @@ function harrow(m: Model, p: Pose, f: number) {
     m.ell(H, add(head, [d * 1.68, 8.74, -2.36]), 0.96, 1, 1.27, C.Pit);
   }
   const end: V3 = [swing ? 22 - 16 * turn * turn : 19, 12 + turn * 19, Math.max(4, z + 5 + (cut ? 18 * wind : 1))];
+  if (loosed) {
+    const split = lerp3(second,end,0.43);
+    m.cap(R,add(grip,[-9,-turn * 6,-2.8]),split,1.45,C.Oak);
+    for (const d of [-1,1]) taper(m,R,split,add(split,[3+d,0.5,d*2.4]),1.17,0.31,C.Sap);
+    return;
+  }
   m.cap(R, add(grip, [-9, -turn * 6, -2.8]), end, 1.28, C.Sap);
   // 横木の遠い端から内側へ返る長い刃。
   let prev = end;
@@ -83,7 +99,7 @@ function harrow(m: Model, p: Pose, f: number) {
   }
 }
 
-function keel(m: Model, p: Pose, f: number) {
+function keel(m: Model, p: Pose, f: number, loosed = false) {
   const { sink, act, leg, forward, glide, net, z, at, head, clasp } = keelRig(p, f);
   // 船を支える六人分の長い脚。左右と中央が交互に接地する。
   for (const side of [-1, 1]) for (let i = -1; i <= 1; i++) {
@@ -120,17 +136,25 @@ function keel(m: Model, p: Pose, f: number) {
   m.ell(B, at(0, -3, 5.7), 7.6, 12.4, 3.67, mottled(C.Moss, C.Rag));
   m.ell(H, head, 7.98, 6.8, 6, mottled(C.Turquoise, C.Moss));
   for (const d of [-1, 1]) {
-    const open = forward && act > 0 ? 7 : 2;
+    const open = loosed ? 4 : forward && act > 0 ? 7 : 2;
     const bottom = add(head, [d * (1.7 + open), 6, -5]);
     m.cap(H, add(head, [d * 5, -1, 1]), bottom, 2.71, C.Bone);
-    taper(m, H, bottom, add(bottom, [-d * open, 4, -5]), 2.52, 0.28, C.Wax);
+    if (loosed) taper(m,H,bottom,add(bottom,[d,1,-1.7]),2.04,1.23,C.Blood);
+    else taper(m, H, bottom, add(bottom, [-d * open, 4, -5]), 2.52, 0.28, C.Wax);
     if (sink < 1) eye(m, head[0] + d * 4.55, head[1] + 4.33, head[2] + 3.36, d, C.Wisp);
+    if (loosed) {
+      const splinter = at(d * 14,9,-1);
+      taper(m, E, at(d * 6,4,5),splinter,1.9,1.18,C.Sap);
+      links(m, E, splinter, add(splinter,[d*2,2,-7]),0.5,C.Flax);
+      continue;
+    }
     const tip = at(d * (net ? 17 - act * 6 : 14), 17 + (net ? -act * 7 : 0), net ? act * 8 + 4 : -5);
     m.cap(d < 0 ? R : L, at(d * 6, 4, 5), tip, 1.76, C.Oak);
     for (const u of [-1, 0, 1]) links(m, E, at(d * 13, u * 5, 1), add(tip, [u, u, -1]), 6.88, C.Flax);
     links(m, E, tip, add(tip, [-d * 0.6, 0, -8]), 0.44, C.Turquoise);
   }
-  buckle(m, H, clasp, 3.8);
+  if (loosed) m.ell(H,clasp,3.5,1.62,1.22,C.Pit);
+  else buckle(m, H, clasp, 3.8);
   // 断ち切られた帆桁。帆は濡れて片側だけ垂れ下がる。
   const mast = at(-3 - sink * 11, -13, 25 - 12 * sink);
   m.cap(E, at(0, -6, 4), mast, 1.23, C.Oak);
@@ -143,9 +167,9 @@ function keel(m: Model, p: Pose, f: number) {
   links(m, E, mast, at(5, 18, 6), 3, C.Marrow);
 }
 
-function kiln(m: Model, p: Pose, f: number) {
+function kiln(m: Model, p: Pose, f: number, loosed = false) {
   const { fallK, w, q, throwFire, point, grate, clasp } = kilnRig(p, f);
-  const fire = p === 'down' ? C.Blood : C.Coal;
+  const fire = loosed ? C.Pit : p === 'down' ? C.Blood : C.Coal;
   for (const d of [-1, 1]) {
     const lift = p === 'walk' ? 2.4 * Math.max(0, d * Math.cos(w)) : 0;
     const foot: V3 = [d * 8, -2 + d * Math.sin(w) * 5 - fallK * 8, 2.6 + lift];
@@ -189,15 +213,25 @@ function kiln(m: Model, p: Pose, f: number) {
     m.cap(H, add(jaw, [x, 3.4, -5]), add(jaw, [x, 3.1 - throwFire * 2, 6 + (throwFire < 0 ? 4 : 0)]), 0.82, C.Char, true);
   }
   // 背後の通風口は開いたまま。崩れると灰に埋まる。
-  m.ell(E, grate, 5.72, 2.42, 5.29, C.Rust);
-  m.disk(E, clasp, [0, -1, 0.33], 4.8, 1.89, (_x, _y, _z, r) => r > 0.87 ? C.Gilt : fire);
+  if (loosed) {
+    m.ell(E,grate,6.37,2.05,6.46,C.Char);
+    m.disk(E,clasp,[0,-1,0.33],5.1,1.7,() => C.Pit);
+    for (const d of [-1,1]) {
+      const hinge = add(grate,[4*d,-1,4.4]);
+      m.cap(E,hinge,add(hinge,[d*4,-4,-4.4]),1.11,C.Rust);
+      m.cap(E,add(grate,[3*d,-1,-4]),add(hinge,[d*3,-4,-6.4]),1.27,C.Iron);
+    }
+  } else {
+    m.ell(E, grate, 5.72, 2.42, 5.29, C.Rust);
+    m.disk(E, clasp, [0, -1, 0.33], 4.8, 1.89, (_x, _y, _z, r) => r > 0.87 ? C.Gilt : fire);
+  }
   if (p === 'down') for (let i = 0; i < 22; i++) {
     const a = 2.47 * i, r = fallK * (6 + i % 6 * 4);
     m.ell(B, [Math.sin(a) * r, Math.cos(a) * r, 1], 2, 4, 1.85, i % 3 ? C.Rust : C.Char);
   }
 }
 
-function shrine(m: Model, p: Pose, f: number) {
+function shrine(m: Model, p: Pose, f: number, loosed = false) {
   const { bowed, w, s, key, bend, swing, z, back, clasp } = prisonerRig(p, f);
   const head: V3 = [swing * 4, 9 + 10 * bowed + bend * 3, back + 1.3 - 3.66 * bend];
   for (const side of [-1, 1]) {
@@ -219,29 +253,38 @@ function shrine(m: Model, p: Pose, f: number) {
   // 背に負った聖堂は落下すると左側から割れる。
   for (const d of [-1, 1]) {
     const a = d * 8 - bowed * 7, z1 = back + 3, peak = z1 + 18 * (1 - bowed * 0.77);
-    m.box(E, a - 7.9, -13, z1 - 11, a + 7.92, -2, peak, (x, y, h) => {
-      const u = Math.abs(x - a), slit = Math.abs(u - 3.4);
-      if (u > 8 - bowed * 2) return 0;
-      if (h > peak - 7.5) return u > (peak - h) * 1.12 ? 0 : h > peak - 6 ? C.Turquoise : C.Gilt;
-      if (u < 1.18 || u > 6.6 || h < z1 - 8.6 || h > peak - 9) return hsh(x, y, h) > 0.89 ? C.Ochre : C.Gilt;
-      if (slit < 1.38 && h > z1 - 5 && h < peak - 10 - slit) {
-        if (y < -10.7 || y > -3.76) return 0;
-        return p === 'down' || h < peak - 13 || hsh(x, y, h) < 0.22 ? C.Pit : C.Wick;
+    if (loosed && d > 0) {
+      m.box(E,a-6,-12,z1-10,a+7,-2,z1-6,C.Grey);
+      for (let i=-1; i<=1; i++) {
+        const y = -6+i*4;
+        taper(m,E,[a-4,y,z1-8],[a+9,y,z1+i*3],2.44,0.44,i ? C.Sap : C.Marrow);
       }
-      return C.Sap;
-    });
-    for (const u of [-1, 1]) {
-      m.cap(E, [a + u * 6.8, -13.24, z1 - 7], [a + u * 6.8, -13.24, peak - 8], 0.95, C.Oak);
-      m.cap(E, [a + u * 6.8, -1.9, z1 - 7], [a + u * 6.8, -1.9, peak - 8], 0.83, C.Flax);
-      for (const h of [z1 - 7, peak - 8]) {
-        m.cap(E, [a - 7.6, -13, h], [a + 7.6, -13, h], 0.88, C.Marrow);
-        m.cap(E, [a + u * 7.8, -12.6, h], [a + u * 7.8, -1, h], 0.87, C.Oak);
+      links(m,E,[a+4,-11,z1-6],[a+7,-12,z1-18],0.73,C.Gilt);
+    } else {
+      m.box(E, a - 7.9, -13, z1 - 11, a + 7.92, -2, peak, (x, y, h) => {
+        const u = Math.abs(x - a), slit = Math.abs(u - 3.4);
+        if (u > 8 - bowed * 2) return 0;
+        if (h > peak - 7.5) return u > (peak - h) * 1.12 ? 0 : h > peak - 6 ? C.Turquoise : C.Gilt;
+        if (u < 1.18 || u > 6.6 || h < z1 - 8.6 || h > peak - 9) return hsh(x, y, h) > 0.89 ? C.Ochre : C.Gilt;
+        if (slit < 1.38 && h > z1 - 5 && h < peak - 10 - slit) {
+          if (y < -10.7 || y > -3.76) return 0;
+          return p === 'down' || h < peak - 13 || hsh(x, y, h) < 0.22 ? C.Pit : C.Wick;
+        }
+        return C.Sap;
+      });
+      for (const u of [-1, 1]) {
+        m.cap(E, [a + u * 6.8, -13.24, z1 - 7], [a + u * 6.8, -13.24, peak - 8], 0.95, C.Oak);
+        m.cap(E, [a + u * 6.8, -1.9, z1 - 7], [a + u * 6.8, -1.9, peak - 8], 0.83, C.Flax);
+        for (const h of [z1 - 7, peak - 8]) {
+          m.cap(E, [a - 7.6, -13, h], [a + 7.6, -13, h], 0.88, C.Marrow);
+          m.cap(E, [a + u * 7.8, -12.6, h], [a + u * 7.8, -1, h], 0.87, C.Oak);
+        }
       }
-    }
-    if (bowed < 0.6) {
-      m.disk(E, [a + d * 8, -7.3, z1 + 1], [1, 0, 0], 4.7, 1.4, (_x, _y, _z, u) => u > 0.8 || u < 0.24 ? C.Wax : C.Blood);
-      m.cap(E, [a, -7, peak - 2], [a, -7, peak + 5], 0.92, C.Wax);
-      m.cap(E, [a - 2.36, -7, peak + 2], [a + 2.36, -7, peak + 2], 0.91, C.Gilt);
+      if (bowed < 0.6) {
+        m.disk(E, [a + d * 8, -7.3, z1 + 1], [1, 0, 0], 4.7, 1.4, (_x, _y, _z, u) => u > 0.8 || u < 0.24 ? C.Wax : C.Blood);
+        m.cap(E, [a, -7, peak - 2], [a, -7, peak + 5], 0.92, C.Wax);
+        m.cap(E, [a - 2.36, -7, peak + 2], [a + 2.36, -7, peak + 2], 0.91, C.Gilt);
+      }
     }
     m.cap(B, [a, -9, z1 - 6], [d * 7, 4, z + 1], 1.7, C.Leather);
     const shoulder: V3 = [d * 10 + swing * 3, 2 - d * swing * 4, back - 3];
@@ -252,7 +295,9 @@ function shrine(m: Model, p: Pose, f: number) {
     m.cap(limb(d), shoulder, elbow, 3.16, C.Iron);
     m.cap(limb(d), elbow, hand, 2.3, C.Bone);
     m.ell(limb(d), hand, 3.14, 2.68, 3, C.Steel);
-    if (d > 0) {
+    if (d > 0 && loosed) {
+      links(m, L, elbow, add(elbow,[2,-2,-6.2]),0.83);
+    } else if (d > 0) {
       links(m, L, elbow, clasp, 1.04);
       buckle(m, L, clasp, 2.91);
     }
@@ -285,3 +330,8 @@ export const COLOSSI: Record<string, BossArt> = {
   kiln: tall(32, 64, ['chop', 'bash', 'spill'], kiln),
   shrinebearer: prisoner,
 };
+
+// 同じ歩幅・骨組みのまま、切った物は構え直しても骸になっても戻らない。
+for (const [id, make] of Object.entries({ harrow, keel, kiln, shrinebearer: shrine })) {
+  COLOSSI[id + ':loose'] = { ...COLOSSI[id], make: (m,p,f) => make(m,p,f,true) };
+}

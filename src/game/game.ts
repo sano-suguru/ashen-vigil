@@ -24,6 +24,7 @@ import { sealed, virtueDodged, virtueFlask } from './virtues';
 import { WINGS, WING_CUT } from '../world/gen/sites/wing';
 import type { Errand } from './night/errand';
 import { tickHunts, huntDown } from './hunting';
+import { interceptAtCoffer } from './loosen';
 import { GIANTS, standingRoom } from './giants';
 import { Rng } from '../core/rng';
 import { STEP } from '../core/ticks';
@@ -519,6 +520,7 @@ export class Game {
   private updateShots(dt: number): void {
     const h = this.hero;
     tickWires(this, dt);
+    const reliquary = this.shots.length && this.patches.some(p => p.kind === 'coffer');
     const mist = this.shots.length ? this.patches.findIndex(p => p.hit.screen) : -1;
     let gone = false;
     for (const s of this.shots) {
@@ -564,6 +566,7 @@ export class Game {
           if (into==='turned') continue;
           if (into==='caught') { s.life=-1; gone=true; continue; }
         }
+        if (!stopped && reliquary && interceptAtCoffer(this, s, px, py)) { s.life = -1; gone = true; continue; }
         if (!end && sealed(this, s)) { s.life = -1; gone = true; continue; }
         if (!end && reflectShot(this, s)) continue;
         if (!end && this.relics.dead.block(this, s)) { s.life = -1; gone = true; continue; }
@@ -599,7 +602,7 @@ export class Game {
       if (p.chime) advanceBell(this, p, dt);
       else if (p.tide) this.relics.alchemy.flow(this, p, dt);
       else if (p.follow) { p.x = h.x; p.y = h.y; }
-      if ((p.tick -= dt) > 0) continue;
+      if (p.kind === 'coffer' || (p.tick -= dt) > 0) continue;
       p.tick += p.every;
       const s = circle(p.x, p.y, p.r);
       if (p.team === 'hero') {

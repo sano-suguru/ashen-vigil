@@ -778,7 +778,7 @@ export class Renderer {
         this.stick(sx, sy, z - 2, sx, sy, z - 3, [219, 189, 128], 1, 3);
       } });
     }
-    if (GIANTS[f.kind] && (f.cds.expose > 0 || f.state === 'stagger')) {
+    if (GIANTS[f.kind] && !f.loosed && (f.cds.expose > 0 || f.state === 'stagger')) {
       const p = joint(f);
       out.push({ key: cam.flatY(x, y) + 0.5, draw: () => {
         const shown = this.last.get(f);

@@ -3,6 +3,7 @@ import { crownHeight, badge, BADGE_SIZE } from '../render/badges';
 import { DRAUGHTS, escort } from '../game/champions';
 import { FOES, TRAITS } from '../game/foes';
 import type { Game } from '../game/game';
+import { partNote } from './giant-parts';
 import { uiScale } from './pixelart';
 import { affinity } from '../game/matchup';
 import { WOUND_NAMES, type Foe, type Wound } from '../game/types';
@@ -95,8 +96,8 @@ export class Quarry {
     this.label.classList.toggle('aside', shift);
     this.label.classList.toggle('left', shift && p.x > window.innerWidth/2 + scale*17);
     const extra = f.traits.map(id => tell(g,f,id));
-    const weak = openings(f);
-    const key = [f.kind, f.rank, f.name, f.traits, f.id].join('|')+'|'+weak+'|'+extra.map(t=>t[0]).join();
+    const weak = openings(f), part = f.giant ? partNote(f) : '';
+    const key = [f.kind, f.rank, f.name, f.traits, f.id, part].join('|')+'|'+weak+'|'+extra.map(t=>t[0]).join();
     if (this.label.dataset.k === key) return;
     this.label.dataset.k = key;
     const species = FOES[f.kind].name;
@@ -104,6 +105,7 @@ export class Quarry {
     if (f.name && f.name!==species) title.append(el('span','small',species));
     if (weak) title.append(el('span','small up',weak));
     this.label.replaceChildren(title);
+    if (part) this.label.append(el('div', f.loosed ? 'small lore' : 'small gold', part));
     f.traits.forEach((id,i) => {
       const [info,spent] = extra[i], glyph = document.createElement('canvas');
       glyph.width = glyph.height = BADGE_SIZE;

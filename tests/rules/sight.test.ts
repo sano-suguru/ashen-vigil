@@ -88,14 +88,20 @@ test('膝を折った鳥と馬、空の鎧、渡し守と奈落の蟲。各向�
   clearFigures();
 });
 
-test('巨体は火の粉を指す。床に投影した継ぎ目を狙った時と同じく、手前の胴にも止まる', () => {
+test.each(['毎回新しい相手', '同じ相手を続けて狙う'])('巨体は火の粉を指す。床に投影した継ぎ目を狙った時と同じく、手前の胴にも止まる。%s', mode => {
   const g = arena(), h = g.hero, cam = view(g);
   wear(g, 'bow', 'weapon', { make:0, virtues:[] });
-  let weak = 0, body = 0;
+  let weak = 0, body = 0, lost = 0;
+  const fresh = mode === '毎回新しい相手';
   for (const kind of Object.keys(GIANTS)) {
-    g.foes = [];
-    const f = foe(g, kind, 168, 0, dummy);
+    let previous: Foe | undefined;
     for (let i=0; i<16; i++) {
+      // 全方位の初撃を確かめる場合と、一度外れた金具を射続ける場合を分ける。
+      g.foes = [];
+      const f: Foe = fresh || !previous ? foe(g, kind, 168, 0, dummy) : previous;
+      if (!g.foes.length) g.foes.push(f);
+      previous = f;
+      const missing = f.loosed;
       f.x=h.x+168; f.y=h.y; f.vx=f.vy=f.hitT=0; f.poseT=1; f.heading=i*Math.PI/8;
       const seam = joint(f), p = cam.toScreen(seam.x, seam.y, seam.z);
       const { pick, q } = frame(g,f,cam);
@@ -106,10 +112,13 @@ test('巨体は火の粉を指す。床に投影した継ぎ目を狙った時�
       g.probe = (_,hit) => { if (hit?.basic) { if (hit.joint) weak++; else body++; } };
       h.combo=h.comboT=0;
       run(g, 62, j => ({ ax:mouse.x, ay:mouse.y, sight, attack:!j }));
+      if (f.loosed && !missing) lost++;
     }
+    if (!fresh) expect(previous?.loosed).toBe(true);
   }
   expect(weak + body).toBe(64);
-  expect(weak).toBe(31);
+  expect(weak).toBe(fresh ? 31 : 4);
+  if (!fresh) expect(lost).toBe(4);
   clearFigures();
 });
 

@@ -20,6 +20,7 @@ test.each([1, 8, 27, 44])('装備の体力吸収は段階%sでも表示どおり
   const n = hit();
   expect(h.hp).toBeCloseTo(12 + n * 0.011, 5);
   hit({ far:true });
+  hit({ basic:false, hazard:true });
   expect(h.hp).toBeCloseTo(12 + n * 0.011, 5);
   f.hp = 1;
   hit();
