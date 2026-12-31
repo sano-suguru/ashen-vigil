@@ -1,4 +1,5 @@
 import { count } from './duel';
+import { TOKENS } from './orders';
 import { towardRoom, TETHER, ROOM_EDGE } from './return-path';
 import { aroundCorner } from './ground-route';
 import { footing, standApart } from './formation';
@@ -214,6 +215,11 @@ function choose(g: Game, f: Foe, d: number): Move | null {
   if (!list.length) return null;
   // 死に際の形は、初めの一度を必ず見せる。
   if (f.boss && f.delays.get('last') === undefined) { const m = list.find((q) => q.id === 'last'); if (m) return m; }
+  // 上の階から持ち込まれた品を一度だけ咎める。崩されてもやり直さない。
+  if (f.recognized) {
+    const response = TOKENS[g.zone.id]?.move, m = list.find(q => q.id === response);
+    if (m) return m;
+  }
   let sum = 0;
   for (const m of list) sum += m.w ?? 1;
   let r = g.rng.next() * sum;

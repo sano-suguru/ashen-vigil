@@ -28,6 +28,37 @@ const AIRS = [0xdcd6c4, 0x9c9684, 0x6c675a];
 /** 回りながら飛ぶ物の軸。地面に近い面で回す：縦の面で回すと、立った瞬間のコマが、宙に浮いた柱に見えた。k は 0〜1 で一回り。 */
 const spin = (k: number) => { const a = k * 6.283, c = Math.cos(a), d = Math.sin(a); return (u: number): P3 => [c * u, d * u * 0.9, d * u * 0.22]; };
 const FLY: Record<string, Fly> = {
+  obol: { reach: 12, up: 15, n: 8, fps: 21, draw(s,f) {
+    const a = Math.cos(f*0.785)*0.78;
+    // 舟の刻印のある銅貨。輪郭を二重に残して転がす。
+    const p = (n:number,r:number):P3 => [r*Math.cos(n)*a,r*Math.sin(n),r*Math.cos(n)*0.82];
+    for (let i=0;i<16;i++) {
+      const t = i*Math.PI/8, u=t+0.393;
+      s.line([0,0,0],p(t,6.7),0x643018,3);
+      s.line(p(t,6.9),p(u,6.9),INK,4);
+      s.line(p(t,6.4),p(u,6.4),i<8 ? 0xcb8150 : 0xe8ba7d,2);
+    }
+    s.line(p(1.57,4),p(-1.57,4),0xebbb77,2);
+    s.line([0,0,0],p(0,4),0xffdf9c,1.6);
+    s.put(p(f*0.78,6.9),0xffecd1,0.4,2);
+  } },
+  ribwing: { reach: 21,up: 21,n: 6,fps: 22,draw(s,f) {
+    const z = Math.cos(f*1.047)*8;
+    for (const sign of [-1,1]) {
+      const tip:P3 = [1,11*sign,z];
+      s.line([-2,0,0],tip,INK,5,3);
+      s.line([-2,0,0],tip,BONE[1],3,2);
+      for (let i=0;i<4;i++) {
+        const end:P3 = [-5-i*2,(16-i*2)*sign,z-i+1];
+        s.line(tip,end,INK,4,2);
+        s.line(tip,end,BONE[0],2,1);
+      }
+    }
+    s.line([-11,0,-2],[8,0,3],INK,5,9);
+    s.line([-10,0,-1],[8,0,4],BONE[1],2,6);
+    s.line([7,0,3],[16,0,2],BONE[0],4,1);
+    s.put([8,-2,5],0x7a2315,0.15,3);
+  } },
   jaw: { reach: 20, up: 27, n: 8, fps: 24, draw(s, f) { s.model(jawModel(0.28), [0, 0, 0], f * 0.785); } },
   bees: { reach: 19, up: 16, n: 8, fps: 33, draw(s, f) {
     // 群れの先頭に大きな一匹。後ろはそれぞれ違う高さに浮き沈みする。

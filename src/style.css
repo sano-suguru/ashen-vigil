@@ -427,6 +427,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .choice-tabs .opt { width:auto; }
 .focus-item { display:flex; gap:calc(var(--s) * 6px); align-items:center; }
 .pair-trail { margin: calc(var(--s) * 6px) 0; border-left: calc(var(--u) * 2) solid #987344; padding-left: calc(var(--s) * 7px); text-wrap: pretty; }
+.pair-trail .opt.delivery { background: #c5a06a0c; color: var(--gold); border: var(--u) solid #67533c; white-space: normal; }
+.pair-trail .opt.delivery:is(:focus-visible,:hover) { color: #ffeac6; background: #574227; }
 .pair-trail > * + * { margin-top: calc(var(--s) * 3px); }
 .trail { margin-top:calc(var(--s) * 7px); padding-top:calc(var(--s) * 5px); border-top:var(--u) solid #604734; }
 .trail .small { margin-top:calc(var(--s) * 3px); }

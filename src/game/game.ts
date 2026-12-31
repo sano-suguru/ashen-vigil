@@ -551,7 +551,7 @@ export class Game {
       if (s.team === 'hero') {
         end = advanceShot(this, s, px, py);
         // 矢を止める物そのものを狙う仕掛けも、実際に届いた場所だけで動かす。
-        if (s.swoop === undefined && !s.hit.hazard && (s.hit.basic || s.hit.kindle || this.mech?.blow || this.company?.rule?.blow))
+        if (s.swoop === undefined && !s.hit.hazard && (s.hit.basic || s.hit.kindle || this.boss?.unravel || this.mech?.blow || this.company?.rule?.blow))
           this.landHit(circle(s.x, s.y, s.r), s.hit, s);
         if (!end && s.swoop === undefined) this.breakPots(circle(s.x, s.y, s.r));
       } else {
@@ -1085,6 +1085,7 @@ export class Game {
     return best;
   }
   landHit(s: Shape, h: Hit, shot?: Shot, aim?: { from?: { x: number; y: number }; alongGround?: boolean }): void {
+    if (this.boss?.unravel && (h.basic || h.skill) && !h.quiet && !h.far) this.boss.unravel(s,h);
     if (h.kindle && this.patches.length) this.lightOil(s, aim?.from, aim?.alongGround || h.ground);
     if(this.errands.size && !shot)this.errands.get('witness')?.rule?.imitate?.(this,s,h);
     const { iron, alchemy } = this.relics;
@@ -1115,6 +1116,7 @@ export class Game {
     if (f.hunt) this.errands.get(f.hunt)?.rule?.interrupt?.();
     if (f.spine) f.cds.live=0;
     if (f.carving) delete f.carving;
+    if (f.unravel) delete f.unravel;
     f.preparing = undefined; f.script = null; f.wait = 0; f.guard = 0; f.hidden = false; f.immune = Math.min(f.immune, 0.05);
     if (f.kind !== 'crow' && f.kind !== 'boglight' && f.kind !== 'kite') f.z = 0;
     if (f.kind === 'penitent') f.cds.vow = 0;
@@ -1132,10 +1134,10 @@ export class Game {
     t.grip = { x: s.x - f.x, y: s.y - f.y };
     return t;
   }
-  foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number } = {}): void {
+  foeShot(f: Foe, dir: number, speed: number, dmg: number, type: Wound, look: string, o: { home?: number; slow?: number; rot?: number; burn?: number; r?: number; push?: number } = {}): void {
     const u = Math.cos(dir), v = Math.sin(dir);
     const draw = contact(this,'foe',f.x,f.y,u*8,v*8) ? 0 : 8;
-    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + u*draw, y: f.y + v*draw, z: 13, vx: u * speed, vy: v * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, raider: f.horde ? f : undefined, approach: this.horde?.approaches.release(f),
+    this.shots.push({ id: this.nextId(), team: 'foe', x: f.x + u*draw, y: f.y + v*draw, z: 13, vx: u * speed, vy: v * speed, r: o.r ?? 5, hit: { dmg, type, ...(o.push ? { push:o.push } : {}), ...(o.slow ? { slow: o.slow } : {}), ...(o.rot ? { rot: o.rot } : {}), ...(o.burn ? { burn: o.burn } : {}) }, t: 0, life: 420 / speed, pierce: 0, chain: 0, ret: false, back: false, look, home: o.home ?? 0, seen: new Set(), from: f.id, raider: f.horde ? f : undefined, approach: this.horde?.approaches.release(f),
       nock: f.horde && !o.home && look === 'foearrow' ? { x:f.x, y:f.y } : undefined });
     this.fx({ k: 'foeshot', x: f.x, y: f.y, a: dir, text: look });
   }
@@ -1178,7 +1180,7 @@ export class Game {
   bossReset(f: Foe): void {
     this.stopScript(f);
     f.x = f.homeX; f.y = f.homeY; f.hp = this.bossFull(f); f.phase = 0;
-    f.delays.used.length = 0;
+    f.delays.used.length = 0; f.recognized = undefined;
     f.delays.recover = f.spotted = f.inSight = f.driven = f.reroute = 0;
     f.cds = f.cds.arrived === undefined ? {} : { arrived: 0 };
     f.bleed = f.bleedT = f.rot = f.rotT = f.burn = f.burnT = 0;

@@ -1,4 +1,7 @@
 // 画面の上の情報と、開いて使う画面。Game の値を読み、変える時は規則の関数（craft・base・learn など）だけを呼ぶ。
+import { atDoor, showOrder } from './deliveries';
+import { TOKENS } from '../game/orders';
+import type { Wish } from '../game/leads';
 import { tryPair, type PairChoice } from './try-pair';
 import { outfitBook } from './outfits';
 import { bossPoise } from '../game/matchup';
@@ -359,7 +362,7 @@ export class Ui {
         const at = screen(h.x, h.y), to = screen(b.homeX, b.homeY), ctx = this.inward.getContext('2d')!;
         ctx.clearRect(0, 0, 15, 15);
         bearing(ctx, 7, 7, Math.atan2(to.y - at.y, to.x - at.x));
-      } else text(this.bigNote, b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : '');
+      } else text(this.bigNote, b.recognized && b.cds.arrived > 0 ? TOKENS[g.zone.id].line : b.cds.arrived > 0 ? BOSSES[b.boss!].line : b.cds.study > 0 || b.cds.shatter > 0 ? weakness(b) : '');
     }
     if (mouse && !b && !hd && !this.building && !this.paused && !this.speech && h.dead <= 0)
       this.quarry.update(g, real, screen, mouse, mouse.foe);
@@ -383,7 +386,7 @@ export class Ui {
   private drain(): void {
     const g = this.g!;
     for (const n of g.notes.splice(0)) {
-      if (n.kind === 'place' && n.text === g.zone.name) { this.bigTitle(n.text, WORLD[g.zone.id] ? `レベル ${g.zoneLevel()} ほど` : ''); continue; }
+      if (n.kind === 'place' && n.text === g.zone.name) { this.bigTitle(n.text, WORLD[g.zone.id] ? `レベル ${g.zoneLevel()} ほど` + atDoor(g,keyName(this.host.settings.keys.map)) : ''); continue; }
       const e = el('div', `toast ${n.kind}`, n.text); this.toast.append(e); while (this.toast.children.length > 4) this.toast.firstChild!.remove();
       setTimeout(() => e.remove(), n.kind === 'info' ? 3200 : 6500);
     }
@@ -623,9 +626,9 @@ export class Ui {
       active?.focus({ preventScroll: true });
     }
   }
-  private linkedArts(g: Game): void {
+  private linkedArts(g: Game, selected?: Item): void {
     const back = this.page;
-    const focus = back === 'gear' ? g.gear[this.pickSlot] : undefined;
+    const focus = selected ?? (back === 'gear' ? g.gear[this.pickSlot] : undefined);
     this.show('book', '装備と技', b => {
       relicArts(g, b, skillKeys(this.host.settings.keys), focus, {
         weapon: family => {
@@ -679,7 +682,7 @@ export class Ui {
       });
     }, { back: 'study' });
   }
-  private search(g: Game, it: Item | null, focus?: string, relic?: string, reopen?:PairChoice): void {
+  private search(g: Game, it: Item | null, focus?: string | Wish, relic?: string, reopen?:PairChoice): void {
     const top = this.panel?.querySelector('.legend')?.scrollTop;
     this.show('book', '細工の手掛かり', b => {
       const box = el('div', 'page two'); b.append(box);
@@ -1128,6 +1131,11 @@ export class Ui {
       ];
     };
     const signs: HTMLElement[] = [];
+    const parcel = showOrder(g, w => this.search(g,null,w), it => {
+      this.pickSlot = slotFor(g.gear,it);
+      this.filters = []; this.weaponKind = ''; this.order = 'new';
+      this.compareWithWorn(it);
+    }, item => this.linkedArts(g,item));
     const part = localPart(g.zone.id);
     if (part) {
       const building = BUILDS[part.kind].name, ready = fitted(g, part.kind);
@@ -1183,7 +1191,7 @@ export class Ui {
     }, 'main recur');
     box.append(sheet, el('div', 'scroll legend', el('h3', '', g.zone.name), el('div', '', goal(g, keyName(this.host.settings.keys.recall), this.map.trail.heading(g))), guide, report, baggage(g, key),
       btn(g.wish ? '◇ 探す品　' + sought(g.wish) : '細工の手掛かり', () => this.search(g, null), g.wish ? 'gold' : ''), road,
-      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['parcel', '探し物'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
+      el('div', 'legendkeys small', ...([['road', '道'], ['stair', '階段'], ['gate', '門'], ['post', '前哨'], ['chest', '櫃'], ['parcel', '探し物'], ['npc', '人'], ['boss', '主'], ['hunt', '頼まれた相手'], ['lost', '落とした荷'], ['leaf', '未読'], ['seal', '固有品の手掛かり'], ['spot', '触れられる物']] as const).map(([id, t]) => key(id, t))), parcel, ...requests(true), ...signs, ...requests(false), el('h3', '', g.zone.id === 'home' ? '防衛で見つかる細工' : 'この土地で見つけやすい細工'),
       links(giftsOf(g.zone.id).filter(id => !VIRTUES[id].weapon || virtuesFor('weapon', undefined, g.family()).some(v => v.id === id)), 'small'), el('h3', '', '歩いた所'), ...seen.map((id) => el('div', id === g.zone.id ? 'gold' : '', `${WORLD[id].name}${g.flags[`site:${id}`] ? '　主は眠った' : id === 'home' ? '' : `　レベル ${levelFor(WORLD[id], g.level, g.depth)}`}`)), g.zone.id === 'home' ? null : btn('門へ帰る', () => { this.closePanel(); g.startRecall(); }, 'main')));
   }
   private smith(picked = ''): void {

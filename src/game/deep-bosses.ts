@@ -9,6 +9,7 @@ import type { Foe } from './types';
 import type { FoeDef } from './foes';
 import { FOES, blow, bolt, charge, pose, face, dmgOf, reachOf } from './foes';
 import { BOSSES, crash, def, drops, felled, leapTo, loads, M, P, rings, spokes, sweepBeam, topple, type BossDef } from './bosses';
+import { addChallenges } from './tokens/challenge';
 import { addLastForms } from './last-forms';
 import { arc, circle, line, ring, foeStrike, inShape, stagger, type Shape } from './combat';
 import { FIELDHOLD } from '../world/land/fieldhold';
@@ -412,5 +413,6 @@ for (const b of [
   { id: 'heartward', title: '胸の骨の番', line: '聞こえるか。わたしには、もう聞こえない。', phases: [0.5] },
   { id: 'nameless', title: '名を消された番人', line: '次の者か。', phases: [0.5] },
 ] as BossDef[]) BOSSES[b.id] = b;
+addChallenges();
 addLastForms();
 export { BOSSES };

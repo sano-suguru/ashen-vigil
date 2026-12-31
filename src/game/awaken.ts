@@ -1,4 +1,5 @@
 // 初めの一息。普段の技と同じ時計・構え・よろめきを使う。間の仕掛けを壊す前に、それが誰とつながっているか見せる。
+import { recognize } from './orders';
 import type { Game } from './game';
 import type { Foe } from './types';
 import { face, pose, type Script } from './foes';
@@ -19,6 +20,7 @@ export function stir(g: Game, text: Signal, p: At, z: number, to?: At, height = 
 }
 
 export function awaken(g: Game, f: Foe) {
+  recognize(g,f);
   if (!f.boss || f.horde || f.cds.arrived !== undefined || !f.pack || f.hp < f.max * 0.68) return;
   f.cds.arrived = 4;
   f.tgt = g.hero;

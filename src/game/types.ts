@@ -248,6 +248,10 @@ export interface Foe {
   hunt?: string;
   name?: string;
   boss?: string;
+  /** 主が目を開けた時、見覚えのある品を身に着けていたか。 */
+  recognized?: boolean;
+  /** その構えの途中だけ、主人公が場にある物を斬ったり打ち返したりできる。 */
+  unravel?: (s: import('./combat').Shape, hit: Hit) => void;
   phase: number;
   /** 技の進む速さ。鈍った・止まった分だけ、予兆も一緒に遅らせる（予兆が消えた後に当たるのを防ぐ）。 */
   pace: number;
@@ -446,6 +450,9 @@ export interface Transit {
   tick: number; steps: number; next: number;
 }
 export interface Tell {
+  /** 攻撃や移動で触れる実物。予兆と同じ時刻で動かし、中断で片付ける。 */
+  watching?: { x:number; y:number; ratio:number };
+  sign?: 'knot' | 'bar' | 'price' | 'wheel' | 'rest' | 'fare' | 'silk' | 'flask' | 'plank' | 'cage' | 'feather' | 'lantern' | 'seal';
   /** 防衛中に灯をかすめる迷い火。術者と同じ予兆を参照し、踏んだ一点だけ消せる。 */
   snuff?: 'primed' | 'cut' | 'spent';
   /** 手を離れた波も、主との戦いを終えた時には予兆と着弾を一緒に取り下げる。 */

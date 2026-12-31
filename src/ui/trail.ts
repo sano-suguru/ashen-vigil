@@ -1,4 +1,6 @@
 // 一品の目印は旅の記録に、どの手掛かりを追うかは地図の旗と同じく今の旅の間だけ残す。
+import { knownOrder } from '../game/orders';
+import { requirement } from './deliveries';
 import type { Game } from '../game/game';
 import { blockedStair, itinerary, stopsFor, type Itinerary, type Stop } from '../game/itinerary';
 import { BOSSES } from '../game/deep-bosses';
@@ -12,11 +14,17 @@ import type { Portal, Spot } from '../world/zone';
 import { fromStop } from './opponents';
 import { btn, el, onChoice } from './dom';
 
-const name = (s: Stop) => s.kind === 'hunt' ? HUNTS.find(v => v.id === s.key)!.name :
+const name = (s: Stop) => s.kind === 'order' ? '細工のそろう逸品' : s.kind === 'hunt' ? HUNTS.find(v => v.id === s.key)!.name :
   s.kind === 'relic' ? UNIQUES[s.key].name : s.kind === 'chance' ? '細工が出やすい土地' :
   s.kind === 'land' ? '地方の戦利品' : BOSSES[s.key]?.title ?? FOES[s.key].name;
 const label = (id: string) => VIRTUES[id].label;
 const place = (id: string) => WORLD[id].name;
+
+function orderGone(g: Game, s: Stop): boolean {
+  // 再抽選は夜の深さが変わった時だけ。地図を閉じた後の毎フレームに再計算は要らない。
+  return g.depth !== s.depth || !!g.flags['slain:' + s.key] || !!g.flags['won:' + s.zone + '/wing']
+    || g.boss?.boss === s.key && g.boss.recognized === false;
+}
 
 export class Trail {
   stop?: Stop;
@@ -39,6 +47,7 @@ export class Trail {
     if (!s) return;
     // 以前戦った相手を別の場所で倒した時は、新しい足跡を勝手に追わない。
     if (g.wish !== this.wish || (s.kind === 'foe' || s.kind === 'giant') && g.tracks[s.key] !== s.zone ||
+        s.kind === 'order' && orderGone(g,s) ||
         s.kind === 'lord' && g.flags['slain:' + s.key] ||
         s.kind === 'hunt' && g.flags['won:hunt/' + s.key]) {
       this.set();
@@ -66,7 +75,7 @@ export class Trail {
   heading(g: Game): string {
     const s = this.stop;
     if (!s || g.horde || g.boss) return '';
-    if (s.zone === g.zone.id) return '◇ ' + (s.kind === 'land' || s.kind === 'chance' ? s.find.map(label).join('・')
+    if (s.zone === g.zone.id) return '◇ ' + (s.kind === 'land' || s.kind === 'chance' || s.kind === 'order' ? s.find.map(label).join('・')
       : s.kind === 'hunt' ? '夜に探す　' + name(s) : s.kind === 'lord' || s.kind === 'relic' ? name(s) : '遭遇地　' + name(s));
     const p = this.step;
     if (!p) return '◇ ' + place(s.zone) + 'への道';
@@ -98,12 +107,16 @@ export function directions(g: Game, trail: Trail, pick: (s?: Stop) => void, comp
   if (!current || !trail.route) return box;
   const s = current, { walk, via } = trail.route;
   const from = s.unique ? s.kind === 'chance' ? '細工が出やすい' : s.kind === 'relic' ? 'ゆかりの土地' : name(s) :
-    s.kind === 'hunt' ? '夜の頼まれ事' : s.kind === 'lord' ? '主の戦利品' :
+    s.kind === 'order' ? name(s) : s.kind === 'hunt' ? '夜の頼まれ事' : s.kind === 'lord' ? '主の戦利品' :
     s.kind === 'land' ? '出やすい細工' : '以前の遭遇地';
   const foe = fromStop(g, s);
   box.append(el('div', 'loot-links gold', from + '　' + (s.unique && s.kind !== 'chance' ? UNIQUES[s.unique].name : s.find.map(label).join('・')) +
     (s.local && s.find.length === 1 ? '　土地　' + label(s.local) : ''),
     foe ? btn('武器を比べる', () => compare(foe)) : null));
+  if (s.kind === 'order') {
+    const q = knownOrder(g,s.zone);
+    if (q) box.append(el('div', '', requirement(g,q)));
+  }
   if (s.kind === 'chance') box.append(el('div', '', '品そのものは珍しい。'));
   if (s.kind === 'lord' && s.unique) box.append(el('div', '', '付く細工は一つ。どれになるかは分からない。'));
   if (walk.length > 1) box.append(el('div', '', '徒歩　' + line(walk.slice(1))));

@@ -6,15 +6,17 @@ import { knownRoad } from './return-trip';
 import { posts } from './spots';
 import { openHunts } from './hunting';
 import { possibleRelic, relicSource } from './relic-search';
+import { ordersFor } from './orders';
 import type { Wish } from './leads';
 
 export interface Stop {
   zone: string;
-  kind: 'lord' | 'giant' | 'foe' | 'land' | 'hunt' | 'relic' | 'chance';
+  kind: 'lord' | 'giant' | 'foe' | 'land' | 'hunt' | 'relic' | 'chance' | 'order';
   key: string;
   find: string[];
   local?: string;
   unique?: string;
+  depth?: number;
 }
 
 export function stopsFor(g: Game, w: Wish): Stop[] {
@@ -46,7 +48,9 @@ export function stopsFor(g: Game, w: Wish): Stop[] {
   }
   for (const h of openHunts(g)) add(h.land, 'hunt', h.id, h.find);
   for (const [zone, gifts] of Object.entries(REGIONAL)) if (zone !== 'home') add(zone, 'land', zone, gifts);
-  const priority = (s: Stop) => (s.local ? 6 : 0) + (s.find.length === 2 ? 3 : 0)
+  for (const q of ordersFor(g, w))
+    stops.push({ zone: q.zone, kind: 'order', key: q.boss, find: q.pair, depth: g.depth });
+  const priority = (s: Stop) => s.kind === 'order' ? 12 : (s.local ? 6 : 0) + (s.find.length === 2 ? 3 : 0)
     + (s.kind === 'lord' || s.kind === 'hunt' ? 2 : s.kind === 'giant' ? 1 : 0);
   return stops.sort((a,b) => priority(b) - priority(a));
 }

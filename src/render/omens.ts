@@ -1,5 +1,6 @@
 // 大技の予兆。図形を塗らず、これから起きることの兆し（ひび・落ちてくる影・滲む血・火種）を、危ない所の地面に絵の部品で敷く。
 // 縁から先に現れて、危ない範囲がすぐ読める。中は当たる時へ向けて満ち、当たる直前に部品そのものが変わる。
+import { tokenCel, sweepLight, listening } from './challenge-signs';
 import { holdingSill } from '../game/calls/common';
 import { starAt } from '../game/observatory';
 import { seesFlame } from '../game/holds';
@@ -369,7 +370,7 @@ const boughMark = (r: number, width: number, turn: number, step: number) =>
     return s;
   });
 
-const LAID = new WeakMap<Tell, { x: number; y: number; r: number; spots: Spot[] }>();
+const LAID = new WeakMap<Tell, { dir: number; x: number; y: number; r: number; spots: Spot[] }>();
 /** 予兆を地面に描く。only は、ふつうの攻撃にも印を出すか（設定）。 */
 // 一枚絵の溝は壁の向こうへはみ出し得る。遮られた時だけ、残った縁を小さい跡で辿る。
 // 持ち主を押す・盾で石壁を立てる・柵が崩れる、いずれも構えの途中で起きる。
@@ -398,6 +399,7 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
       if (!o.all && !(t.dur - t.t < 0.28 && o.hidden(t))) continue;
     }
     if (t.glare) continue;
+    if (t.sign==='lantern') { sweepLight(t,ctx,cam); continue; }
     if (t.by === 'ferryman' && t.shape === 'line' && t.omen === 'track') {
       drawBowWave(t, ctx, e, cam, sc, o.glow ? 0.24 + 0.46 * night : 0);
       continue;
@@ -420,8 +422,8 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
     const who = t.fuel === 'powder' ? 'powder' : t.by ?? '', L = t.omen ? SPECIAL[`${t.omen}:${who}`] ?? LOOKS[t.omen] : HINT, p0 = cam.toScreen(t.x, t.y), R = (t.r + 20) * k;
     if (p0.x < -R || p0.y < -R || p0.x > W + R || p0.y > H + R) continue;
     let bed = LAID.get(t);
-    if (!bed) {
-      bed = { x: t.x, y: t.y, r: t.r, spots: lay(t, L, who, cam, tells) };
+    if (!bed || bed.dir !== t.dir) {
+      bed = { dir:t.dir, x: t.x, y: t.y, r: t.r, spots: lay(t, L, who, cam, tells) };
       LAID.set(t, bed);
     }
     const stage = Math.min(STAGES - 1, Math.floor(at * STAGES));
@@ -476,6 +478,14 @@ export function drawOmens(ctx: Scene, e: Emission, cam: Camera, sc: number, nigh
 /** 飛び道具の構え：放つ物が、放つ向きの体の脇で育つ。何本がどちらへ来るかを、地に線を引かずに読ませる。 */
 export function drawBrews(ctx: Scene, e: Emission, cam: Camera, sc: number, g: Game, time: number): void {
   for (const t of g.tells) {
+    if (t.sign && t.t <= t.dur+(t.stay ?? 0) && (!t.active || t.active())) {
+      if (t.sign==='lantern') listening(t,ctx,cam);
+      const item = tokenCel(t,cam.angle);
+      if (item) {
+        const p=cam.toScreen(item.x,item.y,item.z);
+        put(ctx,e,item.c,p.x,p.y,cam.zoom,sc,item.alpha,item.glow);
+      }
+    }
     if (t.by==='turnkey' && t.safe && t.t<t.dur) {
       const p=cam.toScreen(t.x,t.y), h=g.hero, d=Math.hypot(h.x-t.x,h.y-t.y);
       const lit = t.sill ? holdingSill(g, t, t.r) : d <= t.r+5;

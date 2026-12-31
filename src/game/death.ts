@@ -5,7 +5,8 @@ import { FOES, type FoeDef } from './foes';
 import { foeXp } from './scale';
 import { GIANTS } from './giants';
 import { compatible, virtuesFor, VIRTUES } from './properties';
-import { makeItem } from './gear';
+import { makeItem, patternName } from './gear';
+import { delivery, takenOrder } from './orders';
 import { UNIQUES, UNIQUE_IDS } from './uniques';
 import { HUNTS } from './hunts';
 import { TRACES } from './heirlooms';
@@ -78,7 +79,14 @@ export function loot(g: Game, f: Foe): void {
     const own = UNIQUE_IDS.filter((id) => UNIQUES[id].boss === f.boss), first = !g.flags[`slain:${f.boss}`], gifts = [...(GIFTS[f.boss ?? ''] ?? []), ...giftsOf(g.zone.id)];
     if (own.length && (first || rng.chance(0.45))) g.dropItem(f.x, f.y, relicDrop(g, f.level, rng.pick(own), gifts));
     g.dropItem(f.x, f.y, f.boss ? lordPrize(g, f.level, f.boss) : prize(g, f.level, gifts));
-    if (!first || rng.chance(0.27)) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, base: g.family(), gifts }));
+    // 仕事場や上の主の品で危険が残ったら、三品目の枠にその場所の約束の品を置く。
+    const order = takenOrder(g, f);
+    if (order) {
+      const item = delivery(g, f.level, order);
+      g.dropItem(f.x, f.y, item);
+      g.note((order.token ? '遺品と引き合わせた報い　' : '仕事場からの届け物　')
+        + patternName(item) + '　' + item.virtues.map(k => VIRTUES[k].label).join('・'), 'place');
+    } else if (!first || rng.chance(0.27)) g.dropItem(f.x, f.y, makeItem(rng, { level: f.level, rank: 2, base: g.family(), gifts }));
     rollMats(g, f, 9);
     return;
   }

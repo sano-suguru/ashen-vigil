@@ -1,3 +1,5 @@
+import { knownOrder, ordersFor, promised } from '../game/orders';
+import { requirement } from './deliveries';
 import type { PairChoice } from './try-pair';
 import type { Game } from '../game/game';
 import type { Item, ItemKind } from '../game/types';
@@ -129,7 +131,7 @@ function onRelic(g: Game, unique: string, id: string, compare: Compare): HTMLEle
 interface Row { w: Wish; use?: string; from?: string; back?:Row }
 
 /** 袋の一品から探す。地図からは探している品と、今いる土地の手掛かりを先に出す。 */
-export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, preview: (plan: PairChoice) => void, focus?: string, journal?: string, reopen?: PairChoice): void {
+export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish | null) => void, see: (i: Item, wish: Wish) => void, compare: Compare, preview: (plan: PairChoice) => void, focus?: string | Wish, journal?: string, reopen?: PairChoice): void {
   const col = el('div', 'scroll list'), page = el('div', 'scroll');
   box.append(col, page);
   const found = el('div', 'search-mark');
@@ -187,9 +189,15 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       use ? el('div', 'past', use) : '',
       el('div', 'acts pair-add', btn(same(w, g.wish) ? '◇ 探すのをやめる' : g.wish ? 'この品に目印を移す' : 'この品を探す', toggle, 'main'),mix),
       el('div', 'small', w.unique ? '地面と袋に◇が付く。目印で抽選は変わらない。' : '地面と袋に◇が付き、まとめて分解する候補から外れる。'));
+    const deals = ordersFor(g,w);
+    for (const q of deals) {
+      const pair = promised(q);
+      page.append(el('div', 'pair-trail', el('div', 'gold', WORLD[q.zone].name + '　' + slots(pair) + '　' + sought(pair)),
+        el('div', 'small', requirement(g,q) + '討つとこの一品が残る。')));
+    }
     const hint = w.pair ? pairTrail(g, w) : undefined;
     if (hint) page.append(sharedTrail(g, hint, w, compare));
-    else if (w.family && w.pair && !match.length && VIRTUES[w.id].foundOnly && VIRTUES[w.pair].foundOnly)
+    else if (!deals.length && w.family && w.pair && !match.length && VIRTUES[w.id].foundOnly && VIRTUES[w.pair].foundOnly)
       page.append(el('div', 'small', `片方の細工を狙って、もう一方も付くか確かめよう。強敵を討つ時は${slots(w)}を装備しておくと、同じ系統が出やすい。`));
     if (match.length) {
       const bag = match.filter(i => !worn.includes(i));
@@ -314,10 +322,15 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
     for (const l of list) if (!l.from) add({ w: { ...target(it,l), slot:it.kind==='weapon' ? undefined : it.kind } });
   } else {
     function group(title: string, list: readonly string[]): void {
-      const rest = [...new Set(list)].filter(id => !rows.some(([r]) => r.w.id === id));
+      const rest = [...new Set(list)].filter(id => !rows.some(([r]) => r.w.id === id && !r.w.pair));
       if (!rest.length) return;
       col.append(el('h3', '', title));
       for (const id of rest) add({ w: { id } });
+    }
+    const q = knownOrder(g, g.zone.id);
+    if (q && !q.lost) {
+      col.append(el('h3', '', q.token ? '遺品に応える主' : '仕事場からの届け物'));
+      add({ w: promised(q) });
     }
     for (const id of facedLords(g)) group('主の戦利品　' + BOSSES[id].title, GIFTS[id]);
     if (g.sighting) group('足跡を残した一団', g.sighting.group.find);
@@ -330,12 +343,12 @@ export function study(g: Game, box: HTMLElement, it: Item | null, set: (w: Wish 
       group(FOES[f.kind].name, TROPHY[f.kind]);
     group('夜の頼まれ事', openHunts(g).filter(q => q.land === g.zone.id).flatMap(q => q.find));
     group(g.zone.id === 'home' ? '防衛で見つけやすい細工' : 'この土地で見つけやすい細工', giftsOf(g.zone.id));
-    if (focus) group('地図で選んだ細工', [focus]);
+    if (typeof focus === 'string') group('地図で選んだ細工', [focus]);
     const ids = [...new Set([...worn, ...g.items].flatMap(i => i.virtues))].filter(id => !rows.some(([r]) => r.w.id === id));
     if (ids.length) col.append(el('h3', '', '持っている他の細工'));
     for (const id of ids.sort((a, b) => label(a).localeCompare(label(b), 'ja'))) add({ w: { id } });
   }
   const back = reopen && rows.find(([q])=>q.from===reopen.from && q.w.id===reopen.id);
   if (back) { show(back[0]); return; }
-  show(focus ? { w: { id: focus } } : !it && g.wish ? { w: g.wish } : rows[0][0]);
+  show(focus ? { w: typeof focus === 'string' ? { id: focus } : focus } : !it && g.wish ? { w: g.wish } : rows[0][0]);
 }
