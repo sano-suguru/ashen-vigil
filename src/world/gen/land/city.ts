@@ -62,14 +62,14 @@ const PLACES: Readonly<Record<string, Readonly<Record<string, readonly Scene[]>>
   cistern: { a: [[SHORE], [CENSE]], b: [[PRAY], [LEFT]], c: [[ROWS], [CENSE]], d: [[LEFT], [FALLEN]], e: [[PRAY], [SHORE]] },
   cryptmid: { a: [[LOTS]], c: [[LOTS], [RECORDS]], b: [[RECORDS]], d: [[PILE]], e: [[LOTS]], f: [[ROWS]], y: [[RECORDS]] },
   cryptdeep: { a: [[ROWS]], c: [[VERSE]], d: [[PILE], [ROWS]], f: [[RECORDS]], h: [[VERSE], [RECORDS]], y: [[PRAY]] },
-  tannery: { a: [[LEFT]], b: [[TAN]], c: [[TAN], [TAN]], d: [[TAN], [ROWS]], e: [[DRY]], z: [[TAN]] },
-  namestore: { a: [[RECORDS]], c: [[RECORDS], [RECORDS]], b: [[LOTS]], e: [[RECORDS]], y: [[VERSE]], z: [[RECORDS], [LOTS]] },
-  hospice: { a: [[ALMS]], b: [[NURSE]], c: [[NURSE], [NURSE], [DRY]], d: [[NURSE], [PILE]], e: [[ROWS], [ROWS]], y: [[PRAY]], z: [[NURSE], [VEST]] },
-  underbells: { a: [[BELLS]], c: [[BELLS], [CRACKED]], d: [[CRACKED]], e: [[BELLS]], y: [[PRAY]], z: [[CRACKED], [BELLS]] },
-  mint: { a: [[POST]], c: [[MINT], [MINT]], b: [[RECORDS]], e: [[MINT]], f: [[RECORDS]], h: [[POST]], z: [[MINT]] },
-  schoolhouse: { a: [[SCHOOL]], c: [[SCHOOL], [SCHOOL]], b: [[LEFT]], d: [[SCHOOL]], f: [[RECORDS]], h: [[ROWS]], y: [[VERSE]], z: [[SCHOOL], [LOTS]] },
-  laundry: { a: [[DRY]], c: [[DRY], [DRY], [WEAVE]], b: [[TAN]], d: [[DRY]], e: [[ROWS]], f: [[DRY], [ROWS]], y: [[PRAY]], z: [[DRY]] },
-  coffinshop: { a: [[PILE]], b: [[PILE]], c: [[PILE], [PILE]], d: [[LOTS]], e: [[PILE], [ROWS]], f: [[PILE]], h: [[ROWS]], y: [[VEST]], z: [[PILE], [MARCH]] },
+  tannery: { d: [[TAN], [ROWS]], y: [[DRY]], z: [[TAN]] },
+  namestore: { b: [[LOTS]], d: [[RECORDS]], y: [[VERSE]], z: [[LOTS]] },
+  hospice: { a: [[ALMS]], c: [[NURSE], [DRY]], d: [[PILE]], y: [[PRAY]], z: [[VEST]] },
+  underbells: { b: [[BELLS]], d: [[CRACKED]], y: [[PRAY]], z: [[CRACKED]] },
+  mint: { a: [[POST]], b: [[RECORDS]], e: [[MINT]], y: [[RECORDS]], z: [[MINT]] },
+  schoolhouse: { a: [[SCHOOL]], b: [[LEFT]], d: [[RECORDS]], z: [[LOTS]] },
+  laundry: { a: [[DRY]], d: [[WEAVE]], e: [[ROWS]], y: [[PRAY]], z: [[DRY]] },
+  coffinshop: { a: [[PILE]], d: [[LOTS]], y: [[VEST]], z: [[MARCH]] },
 };
 
 /** 見る人のいる向き（カメラは回らない）。窓口や石板は、こちらを向く縁を選ぶと、背中で視界を塞がず、表が見える。 */

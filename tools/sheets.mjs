@@ -49,13 +49,13 @@ const RUNS = {
   async virtues() {
     await field();
     await s.run(async ([ids, o]) => {
-      const g = window.lychgate.game, { VIRTUES, VIRTUE_IDS } = await import('/src/game/virtues.ts'), { makeItem, SLOTS } = await import('/src/game/gear.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { setSkill } = await import('/src/game/learn.ts'), { hurtHero } = await import('/src/game/combat.ts');
-      let seen = 0; for (const n of ['fx', 'shoot', 'patch', 'ward']) { const f = g[n].bind(g); g[n] = (...a) => { if (!seen && new Error().stack.includes('virtues.ts')) seen = 1; return f(...a); }; }
+      const g = window.lychgate.game, { VIRTUES, VIRTUE_IDS } = await import('/src/game/properties.ts'), { makeItem, SLOTS } = await import('/src/game/gear.ts'), { makeFoe } = await import('/src/game/foe-ai.ts'), { setSkill } = await import('/src/game/learn.ts'), { hurtHero } = await import('/src/game/combat.ts');
+      let seen = 0; for (const n of ['fx', 'shoot', 'patch', 'ward']) { const f = g[n].bind(g); g[n] = (...a) => { if (!seen && /virtues|accessories|weapon-tech|ballistics/.test(new Error().stack)) seen = 1; return f(...a); }; }
       const put = (dx, dy, hp) => { const f = makeFoe(g, 'zombie', g.hero.x + dx, g.hero.y + dy, 1); f.speed = 0; f.hp = f.max = hp; f.poise = f.poiseMax = hp > 1 ? 1e9 : 1; f.state = hp > 1 ? 'stagger' : 'chase'; f.stateT = 1e9; g.foes.push(f); return f; };
       for (const id of ids ?? VIRTUE_IDS) {
         const v = VIRTUES[id], slot = SLOTS.find((q) => v.kinds.includes(q.kind)); at(); g.patches.length = 0; g.level = 20;
         for (const q of SLOTS) g.gear[q.slot] = null;
-        g.gear.weapon = makeItem(g.rng, { level: 8, base: 'sword', rank: 0, kind: 'weapon' }); if (slot.kind !== 'weapon') g.gear[slot.slot] = makeItem(g.rng, { level: 8, rank: 0, kind: slot.kind }); g.gear[slot.slot].virtue = id;
+        g.gear.weapon = makeItem(g.rng, { level: 8, base: v.weapon?.[0] ?? 'sword', rank: 0, kind: 'weapon', source: 'starter' }); if (slot.kind !== 'weapon') g.gear[slot.slot] = makeItem(g.rng, { level: 8, rank: 0, kind: slot.kind }); g.gear[slot.slot].virtues = [id];
         g.flags['learn:whirl'] = 1; setSkill(g, 0, 'whirl'); g.refresh(); g.stats.hp = 1e5; g.hero.hp = 6e4; g.hero.spirit = g.stats.spirit; g.hero.flasks = 3;
         for (const [x, y] of [[44, 0], [70, -26], [66, 30], [-40, 36], [110, 6], [20, -52]]) put(x, y, 1e7); stage.settle(2); seen = 0;
         let left = 0;
@@ -215,8 +215,8 @@ const RUNS = {
     for (const kind of ['skills', 'items', 'marks']) {
       await s.run(async (kind) => {
         const I = await import('/src/ui/icons.ts'), { SKILLS } = await import('/src/game/skills.ts'), { BASES } = await import('/src/game/gear.ts'), { UNIQUES } = await import('/src/game/uniques.ts');
-        const { buildIcon, modIcon, talentIcon, MARKED } = await import('/src/ui/marks.ts'), { MODS } = await import('/src/game/mods.ts'), { TALENTS } = await import('/src/game/talents.ts');
-        const list = kind === 'marks' ? [...MARKED.builds.map((k) => [buildIcon(k), k]), ...MARKED.mods.map((k) => [modIcon(k), MODS[k].name]), ...MARKED.talents.map((k) => [talentIcon(k), TALENTS[k].name])] : kind === 'skills' ? Object.values(SKILLS).map((k) => [I.skillIcon(k.id), k.name]) : [...Object.keys(BASES).flatMap((b) => [0, 1, 2, 3].map((q) => [I.itemArt({ base: b, level: q * 12 + 1 }), `${BASES[b].names?.[q] ?? b}`])), ...Object.values(UNIQUES).map((u) => [I.uniqueArt(u.id), u.name])];
+        const { buildIcon, talentIcon, MARKED } = await import('/src/ui/marks.ts'), { TALENTS } = await import('/src/game/talents.ts');
+        const list = kind === 'marks' ? [...MARKED.builds.map((k) => [buildIcon(k), k]), ...MARKED.talents.map((k) => [talentIcon(k), TALENTS[k].name])] : kind === 'skills' ? Object.values(SKILLS).map((k) => [I.skillIcon(k.id), k.name]) : [...Object.keys(BASES).flatMap((b) => [0, 1, 2, 3].map((q) => [I.itemArt({ base: b, level: q * 12 + 1 }), `${BASES[b].names?.[q] ?? b}`])), ...Object.values(UNIQUES).map((u) => [I.uniqueArt(u.id), u.name])];
         for (const [u, label] of list) { const im = new Image(); im.src = u; await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 124; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.fillStyle = '#2a2622'; x.fillRect(0, 0, 124, 124); x.drawImage(im, 6, 6, im.width * 4, im.height * 4); stage.cells.push({ img: c, label }); }
       }, kind);
       await s.sheet(`${name}-${kind}.png`, 12);

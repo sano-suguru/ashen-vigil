@@ -2,7 +2,7 @@
 // 土地の種類ごとの物（崖・薬草・葦・焼けた木・古戦場の残骸）、集落の性格ごとの家。
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
 import { VoxelModel, shade, pick, MAT, withMat, matOf } from '../render/voxel';
-import { LAMP_CHAPEL } from '../game/constants';
+import { BUILDING_SCALE, LAMP_CHAPEL, MILL_WHEEL } from '../game/constants';
 import { PIER_W, PIER_D, PIER_H, PIER_LAND_ROW, PIER_X0, PIER_X1, PIER_Y1, PIER_DECK_Z, PIER_ROPE_X1, PIER_ROPE_Z, PIER_POSTS } from './pier';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, rubble, charBeam, ashFloor, mossTops, doorAt, windowAt, homeWindow, chimney,
@@ -107,7 +107,7 @@ function bellAbbey(): VoxelModel {
  * 処刑場の丘：丘の頂に立つ絞首台と鴉。丘は地形の盛り土で描くので、モデルに台座の土は持たない
  * （台座ごと焼くと、地面に置いた置物に見えた）。首切り台・柵・門・晒し台などは別の物（art/execution.ts）。
  */
-function gallows(): VoxelModel {
+function gallows(empty = false): VoxelModel {
   const m = new VoxelModel(46, 32, 44);
   // 板の台
   m.box(8, 8, 5, 36, 22, 6, (x, y, z) => woodC(x, y, z, C.woodGrey));
@@ -118,7 +118,13 @@ function gallows(): VoxelModel {
   m.box(10, 15, 37, 35, 16, 38, timberC);
   m.beam([13, 15, 30], [18, 15, 36], 0.6, timberC);
   m.beam([32, 15, 30], [27, 15, 36], 0.6, timberC);
-  for (const x of [17, 23, 29]) hanged(m, x, 16, 36, 6);
+  for (const x of [17, 23, 29]) {
+    if (!empty) hanged(m, x, 16, 36, 6);
+    else {
+      m.beam([x, 16, 36], [x - 1, 16, 30 + x % 5], 0.5, timberC);
+      m.box(x - 1, 11, 7, x + 1, 22, 7, 0x372326);
+    }
+  }
   // 鴉
   for (const x of [11, 15, 26, 34]) crow(m, x, 15, 39);
   crow(m, 6, 20, 0);
@@ -540,8 +546,6 @@ function knightTomb(): VoxelModel {
 // 仕事場の目印
 // ---------------------------------------------------------------------------
 
-/** 水車の軸の位置（水車小屋のモデルのボクセル）。水車は南（川の側）の壁ぎわに立つ。 */
-export const MILL_WHEEL = { x: 20, y: 19, z: 9 } as const;
 /** 水車の半径（ワールドの単位）。棟の高さまで届く。 */
 const WHEEL_R = 21;
 
@@ -551,7 +555,7 @@ const WHEEL_R = 21;
  * 軸はモデルの真ん中（x と y）、高さ MILL_WHEEL.z（建物の粒）にある。
  */
 export function millWheel(): VoxelModel {
-  const W = WHEEL_R * 2 + 3, D = 12, cx = W / 2, cz = MILL_WHEEL.z * 2.5;
+  const W = WHEEL_R * 2 + 3, D = 12, cx = W / 2, cz = MILL_WHEEL.z * BUILDING_SCALE;
   const m = new VoxelModel(W, D, Math.ceil(cz + WHEEL_R + 2));
   const S = 4510;
   const wood = (x: number, y: number, z: number, k = 1) => jit(shade(pick(C.woodGrey, x >> 2, z >> 2, S), k), x, y, z, 0.05, S);
@@ -589,7 +593,7 @@ export function millWheel(): VoxelModel {
 
 function townMill(): VoxelModel {
   // 石の粉挽き小屋（人の住む家と同じ、小ぶりな切石と板屋根）。北の屋根が落ちて中がのぞき、南（川の側）の壁ぎわに羽根の折れた水車が残る。
-  const spec: HouseSpec = { w: 30, d: 24, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7], seed: 3 } };
+  const spec: HouseSpec = { w: MILL_WHEEL.w, d: MILL_WHEEL.d, h: 26, bx0: 3, by0: 3, bx1: 17, by1: 16, wallH: 9, base: 0, style: 'stone', roof: 'shingle', ridge: 'y', slope: 1.0, over: 1, seed: 4500, fineShingles: { east: [10, 12], west: [5, 7], seed: 3 } };
   const m = new VoxelModel(spec.w, spec.d, spec.h);
   buildHouseBody(m, spec);
   m.smallStones = true;
@@ -605,7 +609,7 @@ function townMill(): VoxelModel {
   // 戸口は北（町の側。水車のある南は川に向く）。戸板は失せ、中は暗い（穢れの光は、この戸口と落ちた屋根から漏れる）。
   for (let x = 9; x <= 11; x++) for (let z = 0; z <= 5; z++) m.put(x, 3, z, 0);
   m.box(8, 3, 6, 12, 3, 6, withMat(C.wood[2], MAT.beam));
-  // 水車の下の、石で組んだ水路（水車そのものは細かい粒の別の部品 millWheel。描くのは renderer の townmark）。
+  // 水車の下の、石で組んだ水路（水車そのものは細かい粒の別の部品 millWheel）。
   for (let x = MILL_WHEEL.x - 9; x <= MILL_WHEEL.x + 9; x++) {
     for (const y of [MILL_WHEEL.y - 2, MILL_WHEEL.y + 2]) for (let z = 0; z <= 2; z++) m.put(x, y, z, masonry(x, z, 4506, x, y, { moss: 0.9, dark: true }));
     for (let y = MILL_WHEEL.y - 1; y <= MILL_WHEEL.y + 1; y++) m.put(x, y, 0, jit(pick(WATER, x, y, 4507), x, y, 0, 0.05));
@@ -1042,7 +1046,7 @@ export function houseExtra(v: number): VoxelModel {
 
 /** 場所の目玉の建物。 */
 export function landmark(v: number): VoxelModel {
-  return [bellAbbey, gallows, knightTomb, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort][v]?.() ?? new VoxelModel(1, 1, 1);
+  return [bellAbbey, gallows, knightTomb, giantBones, lampChapel, burntManor, swordField, hangTree, quarryPit, starTower, sunkenInn, beaconFort, () => gallows(true)][v]?.() ?? new VoxelModel(1, 1, 1);
 }
 
 /**

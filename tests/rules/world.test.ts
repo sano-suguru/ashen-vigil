@@ -1,15 +1,19 @@
 // 区画の作り：どの場所も、入口から出入口・仕掛け・櫃・敵の群れまで歩いて行ける。奥の門は仕掛けを解くまで閉じている。
 import { describe, expect, test } from 'vitest';
-import { WORLD, LANDS, buildZone } from '../../src/game/places';
-import { BRAZIER_FIRE_Z } from '../../src/game/constants';
+import { WORLD, LANDS, buildZone, noteSite } from '../../src/game/places';
+import { eachFootCell, footprint } from '../../src/game/footprint';
+import { BRAZIER_FIRE_Z, BUILDING_SCALE, GRID_W, CELL, MILL_WHEEL } from '../../src/game/constants';
 import { Flow } from '../../src/game/flow';
-import { FREE, SHUT, SOLID, type Zone } from '../../src/world/zone';
+import { FREE, SHUT, SOLID, propScale, type Zone } from '../../src/world/zone';
 import { Game } from '../../src/game/game';
 import { makeLapse } from '../../src/lapse';
 import { FOES } from '../../src/game/foes';
+import { testimony } from '../../src/world/land/testimony';
+import { regionOf } from '../../src/game/rewards';
+import { TRACES } from '../../src/game/heirlooms';
 import { BOSSES } from '../../src/game/deep-bosses';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
-import { NOTES, PEOPLE, KEEPS } from '../../src/game/story';
+import { NOTES, PEOPLE, KEEPS, noteText } from '../../src/game/story';
 
 const f = new Flow(false, 60000);
 const walk = (z: Zone): ((x: number, y: number, r?: number) => boolean) => { const m = z.mark('in'); f.begin(z, m.x, m.y); f.step(z, 1e9); return (x, y, r = 46) => { const p = z.near(x, y, 4, r); return f.dist(p.x, p.y) < 65535; }; };
@@ -20,6 +24,7 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     if (z.marks.has('bossgate')) { const ok = walk(z); if (ok(boss!.x, boss!.y)) bad.push('奥の門が閉じていない'); z.open('bossgate'); for (let k = 0; k < z.nav.length; k++) if (z.nav[k] === SHUT) z.nav[k] = FREE; z.navStamp++; }
     const ok = walk(z);
     for (const s of z.spots) if (!ok(s.x, s.y, s.r + 14)) bad.push(`${s.kind} ${s.id}`);
+    expect(z.portals.map(p => p.to).sort()).toEqual([...WORLD[id].roads].sort());
     for (const p of z.portals) if (!ok(p.x, p.y)) bad.push(`道 ${p.to}`);
     for (const p of z.packs) if (!ok(p.x, p.y)) bad.push(`群れ ${p.foes}`);
     for (const [k, p] of z.marks) if (!ok(p.x, p.y, 60)) bad.push(`印 ${k}`);
@@ -30,6 +35,16 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
     for (const p of [...z.props, ...z.decor, ...z.pots]) if (p.kind !== 'cliff' && !(p.variant < (MODEL_VARIANTS[p.kind as ModelName] ?? 0))) bad.add(`${p.kind}:${p.variant}`);
     for (const p of z.packs) for (const k of p.foes) if (!(p.boss ? BOSSES[k] : FOES[k])) bad.add(k);
     for (const s of z.spots) { if (s.kind === 'note' && !NOTES[s.data!]) bad.add(s.data!); if (s.kind === 'npc' && !PEOPLE[s.data!]) bad.add(s.data!); if (s.kind === 'keep' && !KEEPS[s.data!]) bad.add(s.data!); }
+    for (const s of z.spots) if (s.kind === 'note') {
+      const site = noteSite(s.data!);
+      const { look, label } = testimony(s.data!);
+      expect(s.label).toBe(label);
+      expect(s.look?.slice(0, 2)).toEqual(look.slice(0, 2));
+      if (site !== z.id) bad.add('手記の地名 ' + s.data);
+      const land = LANDS.some(l => l.id === id) ? id : WORLD[id].land;
+      if (regionOf(site) !== land) bad.add('手記の地方 ' + s.data);
+    }
+    for (const t of TRACES) if (t.place === id && !z.spots.some(s => s.kind === 'note' && s.data === t.note)) bad.add(t.note);
     for (const p of z.portals) if (!WORLD[p.to] && !['marsh', 'high'].includes(p.to)) bad.add(`道 ${p.to}`);
     expect([...bad]).toEqual([]);
   });
@@ -42,6 +57,21 @@ describe.each(Object.keys(WORLD))('%s', (id) => {
 // 場所の目玉（landmark の型と数）。部屋の道は中心どうしを結ぶので、道に掛かる物をただ退けると、中心に据えた目玉から消える。
 test.each([['gallows', 1, 3], ['fort', 11, 1], ['swords', 6, 1], ['abbey', 0, 1], ['inn', 10, 1], ['tree', 7, 1], ['chapel', 4, 1], ['quarry', 8, 1], ['valley', 3, 4], ['tower', 9, 1], ['manor', 5, 1]] as const)('%s の目玉の建物は、どのシードでも残る', (id, v, n) => {
   for (const seed of [1, 2, 3, 4, 5, 6]) expect(buildZone(id, seed).props.filter((p) => p.kind === 'landmark' && p.variant === v).length, `シード ${seed}`).toBe(n);
+});
+
+test.each([1, 42, 123456])('農地 %i の車輪は軸受けと同じ位置にあり、羽根を歩き抜けたり射抜いたりできない', seed => {
+  const z = buildZone('field', seed), mill = z.props.find(p => p.kind === 'townmark' && p.variant === 0)!;
+  const wheel = z.props.find(p => p.kind === 'millwheel')!, f = footprint('millwheel:0')!;
+  expect(propScale('millwheel')).toBe(f.s);
+  expect(f.height).toBe(44);
+  expect(wheel.x - mill.x).toBeCloseTo((MILL_WHEEL.x + 0.5 - MILL_WHEEL.w / 2) * BUILDING_SCALE);
+  expect(wheel.y - mill.y).toBeCloseTo((MILL_WHEEL.y + 0.5 - MILL_WHEEL.d / 2) * BUILDING_SCALE);
+  const n = eachFootCell(f, wheel.x, wheel.y, wheel.rot ?? 0, k => {
+    const x = (k % GRID_W + 0.5) * CELL, y = (Math.floor(k / GRID_W) + 0.5) * CELL;
+    expect(z.free(x, y)).toBe(false);
+    expect(z.blocksShot(x, y)).toBe(true);
+  });
+  expect(n).toBeGreaterThan(1);
 });
 
 test('塚の石の入口と騎士の墓は、道に橋が掛かるシードでも残る', () => {
@@ -71,7 +101,23 @@ test('一マスの隙間は、進む向きへ押し続ければ抜けられる',
 });
 
 test('出入口は往復できる', () => {
-  const zones = Object.fromEntries(Object.keys(WORLD).map((id) => [id, buildZone(id, 1)]));
+  // すべての区画を生成して双方を照合する。照合中に84区画分の高さ・水辺・障害物の表を同時に抱えない。
+  const zones = Object.fromEntries(Object.keys(WORLD).map((id) => {
+    const { portals, marks } = buildZone(id, 1);
+    return [id, { portals, marks }] as const;
+  }));
   for (const id in zones) for (const p of zones[id].portals) { const to = zones[p.to]; expect(to.marks.has(p.at), `${id}→${p.to} の ${p.at}`).toBe(true); expect(to.portals.some((q) => q.to === id), `${p.to} から ${id} へ戻れない`).toBe(true); }
 });
 test('土地の主は、その土地の場所にいる', () => { for (const l of LANDS) if (WORLD[l.at]) expect(buildZone(l.at, 1).packs.some((p) => p.boss === l.lord)).toBe(true); });
+
+test.each([42, 9377, 123456, 11])('反転した土地の道しるべを手記でも同じ方角で読める %s', seed => {
+  const f = buildZone('field', seed), m = buildZone('marsh', seed);
+  const cross = f.mark('cross'), fork = m.mark('fork');
+  const inn = m.spots.find(p => p.data === 'marsh-fork')!.look![2];
+  expect(Math.sin(inn)).toBeCloseTo(Math.sign(m.mark('toinn').y - fork.y));
+  const heading = f.spots.find(p => p.data === 'field-cross')!.look![2];
+  expect(Math.cos(heading)).toBeCloseTo(Math.sign(f.mark('tobridge').x - cross.x));
+  const lines = (key: string) => noteText(seed, key).split('\n').slice(0, 2).map(line => line[0]);
+  expect(lines('field-cross')).toEqual([f.mark('tobridge').x > cross.x ? '東' : '西', f.mark('togallows').y < cross.y ? '北' : '南']);
+  expect(lines('marsh-fork')).toEqual([m.mark('toinn').y > fork.y ? '南' : '北', m.mark('wood').y < fork.y ? '北' : '南']);
+});

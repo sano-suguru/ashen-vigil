@@ -3,7 +3,7 @@
 // 扉の裏には、内側から引っ掻いた爪の跡。胸当ての裏の鍵は、破れた所から覗く。
 // 形態が進むと扉が割れ（warden:1）、鎖に残った端だけを引きずって、閂を両手で振る。
 import { Part, add, hsh, type V3 } from '../kit';
-import { ARM_MATS, Arm, S, norm } from '../arms';
+import { ARM_MATS, Arm, S, mul, norm } from '../arms';
 import { Body, R, heavySwing, reel, rig, stride, type BossArt, type Rig } from './body';
 
 const IRON = 32, IRON2 = 33, OAK = 34, OAK2 = 35, SEAM = 36, STRAP = 37, CLAW = 38, EYE = 39, VOID = 40, MAIL = 41, TAB = 42, TAB2 = 43, CHAIN = 44, BEAM = 45, BEAM2 = 46;
@@ -16,22 +16,58 @@ mats[CHAIN] = { r: R(0x9a8a78, 0x6c5c4e, 0x443a32, 0x28221e) }; mats[BEAM] = { r
 /** 扉の中心・上の向き・幅の向き（外側の面は 上×幅 の向き）。 */
 interface Leaf { c: V3; up: V3; w: V3 }
 const SIDE: Leaf = { c: [10.2, 5, 15.4], up: [0.1, -0.06, 1], w: [0.72, -0.66, 0] };
+// 閂に左手を添える。両手を寄せて振る時と、手を広げて柄を押しつける時で支え方も変わる。
+function brace(g: Rig, length: number): [Rig, Leaf] {
+  g.dir = norm(g.dir);
+  g.handL = add(g.handR,mul(g.dir,length));
+  g.edge = Math.abs(g.dir[2]) > 0.8 ? [0,1,0] : [0,0,1];
+  return [g,SIDE];
+}
+
 function pose(p: string, f: number, bare: boolean): [Rig, Leaf] {
   const at = (g: Rig, c: V3, up: V3, w: V3): [Rig, Leaf] => { g.handL = add(c, [0, -1.6, 1]); return [g, { c, up, w }]; };
   switch (p) {
+    // 割れた後の近間。胸の前に横たえた閂で、敵を遠くへ押し戻す。
+    case 'attack': if (bare) return brace(rig({
+      handR: [[-11,4,14],[-9,6.8,22],[-8.2,13.8,19],[-10,11,16]][f] as V3,
+      dir: [1,[-0.2,0.06,0.03,0.15][f],[0.56,0.14,-0.04,-0.17][f]],
+      footR: [-4,-4,0], footL:[4,[1,2,8,6.5][f],0], nod:-0.17,
+      lean:[0.03,-0.19,0.31,0.24][f], drop:[1,2,1.4,2.1][f],
+    }),15.4);
     // 扉ごと体を捨てて打つ：引いて、突き出す。
-    case 'attack': { const g = rig({ drop: [1.2, 2.4, 1.4, 1.8][f], lean: [0, -0.1, 0.34, 0.3][f], twist: [0.4, 0.75, -0.5, -0.4][f], footL: [3.6, [1, -1, 7, 7.4][f], 0], footR: [-3.8, [-1.6, -3.4, -4.4, -4.6][f], 0], handR: [-10.4, [-1, 1, -3.4, -3][f], 15], dir: [-0.42, [-0.3, -0.1, -0.7, -0.7][f], 0.8] });
+    { const g = rig({ drop: [1.2, 2.4, 1.4, 1.8][f], lean: [0, -0.1, 0.34, 0.3][f], twist: [0.4, 0.75, -0.5, -0.4][f], footL: [3.6, [1, -1, 7, 7.4][f], 0], footR: [-3.8, [-1.6, -3.4, -4.4, -4.6][f], 0], handR: [-10.4, [-1, 1, -3.4, -3][f], 15], dir: [-0.42, [-0.3, -0.1, -0.7, -0.7][f], 0.8] });
       return at(g, ([[7, 5.4, 16], [8.6, 2.4, 16.4], [1.6, 13.6, 17], [1, 12.8, 16]] as V3[])[f], [0, [-0.1, -0.24, 0.12, 0.16][f], 1], ([[0.9, -0.42, 0], [0.7, -0.7, 0], [1, 0.06, 0], [1, 0.12, 0]] as V3[])[f]); }
     // 扉の陰に沈み込む。駆け出す前の構え。
     case 'crouch': if (bare) { const g = rig({ drop: 3.4 + f, lean: 0.4, nod: -0.2, footL: [3.8, 5.4, 0], footR: [-4, -5.4, 0], handR: [-4, -1.4 - f * 1.4, 14], dir: [0.12, 1, 0.04], edge: [0, 0, 1] }); g.handL = add(g.handR, [2.4, 7, 0.4]); return [g, SIDE]; }
       return at(rig({ drop: 3.6 + f * 1.4, lean: 0.36 + f * 0.1, twist: -0.3, nod: -0.24, footL: [3.8, 5.4, 0], footR: [-4, -5.4 - f, 0], handR: [-9.4, -4.6, 13], dir: [-0.2, -0.94, 0.3] }), [1.6, 10 - f * 1.4, 14], [0, 0.18, 1], [1, 0, 0]);
     case 'run': { const g = rig({ lean: 0.42, nod: -0.24, footR: [-3.4, 0, 0], footL: [3.4, 0, 0], twist: -0.2 }); stride(g, f, 8, 3.4); g.drop += 1.6; if (bare) { g.handR = [-4, 2, 15]; g.dir = [0.12, 1, 0.04]; g.edge = [0, 0, 1]; g.handL = [-1.6, 9, 15.4]; return [g, SIDE]; } g.handR = [-9.4, -4, 14]; g.dir = [-0.2, -0.94, 0.3]; return at(g, [1.4, 12.6, 14.6 + (f % 2) * 0.8], [0, 0.22, 1], [1, 0, 0]); }
+    // 頭上で閂を立て、石突を地へ落として波を起こす。手を先端まで滑らせない。
+    case 'slam': if (bare) return brace(rig({
+      handR: [[-8,7,27],[-1.4,8,37],[-0.9,11,24],[-0.7,11,23.6]][f] as V3,
+      dir: [[0.54,0.15,-0.83],[0.05,0.03,-1],[0.04,0.11,-1],[0.05,0.1,-1]][f] as V3,
+      footL:[4.5,3,0], footR:[-4.5,-1,0], lean:[0.02,-0.1,0.34,0.41][f],
+      drop:[1,0.2,4.6,4.2][f], nod:[0.04,0.21,-0.31,-0.2][f],
+    }),7.2);
     // 扉を頭の上へ持ち上げ、地へ叩き付ける。
-    case 'slam': { const g = rig({ drop: [1, 0.6, 3.4, 4][f], lean: [-0.06, -0.24, 0.5, 0.56][f], footL: [3.8, 3, 0], footR: [-3.8, -3, 0] }), c = ([[0, 5, 30], [0, -1.6, 36], [0, 13.6, 6], [0, 13.4, 3.4]] as V3[])[f]; const r = at(g, c, ([[0, -0.6, 0.8], [0, -0.95, 0.3], [0, 0.95, -0.12], [0, 1, 0]] as V3[])[f], [1, 0, 0]); g.handL = add(c, f < 2 ? [5, 0, -2] : [5, -7.6, 1.6]); g.handR = add(c, f < 2 ? [-5, 0, -2] : [-5, -7.6, 1.6]); g.dir = [-1, 0.1, 0]; return r; }
+    { const g = rig({ drop: [1, 0.6, 3.4, 4][f], lean: [-0.06, -0.24, 0.5, 0.56][f], footL: [3.8, 3, 0], footR: [-3.8, -3, 0] }), c = ([[0, 5, 30], [0, -1.6, 36], [0, 13.6, 6], [0, 13.4, 3.4]] as V3[])[f]; const r = at(g, c, ([[0, -0.6, 0.8], [0, -0.95, 0.3], [0, 0.95, -0.12], [0, 1, 0]] as V3[])[f], [1, 0, 0]); g.handL = add(c, f < 2 ? [5, 0, -2] : [5, -7.6, 1.6]); g.handR = add(c, f < 2 ? [-5, 0, -2] : [-5, -7.6, 1.6]); g.dir = [-1, 0.1, 0]; return r; }
     case 'guard': if (bare) return [rig({ drop: 0.6, footR: [-4, 0, 0], footL: [4, 0.6, 0], handR: [-0.8, 7.4, 21.6], handL: [0.8, 7.6, 23.4], dir: [0, 0.03, -1], edge: [1, 0, 0] }), SIDE];
       return at(rig({ drop: 1.8, lean: 0.16, footL: [4, 2, 0], footR: [-4, -1.4, 0], handR: [-10, 0.4, 15.6], dir: [-0.1, 0.1, 1] }), [1.4, 9, 14.4], [0, -0.02, 1], [1, 0, 0]);
     case 'horn': return at(rig({ drop: 0.4, lean: [-0.02, -0.16][f] ?? -0.16, nod: -0.25, handR: [-3.4, 7, 28], dir: [-0.2, 0.9, 0.42] }), SIDE.c, SIDE.up, SIDE.w);
     case 'sweep': { const g = heavySwing('sweep', f); return [g, SIDE]; }
+    // 初打の終わりの位置から手首を返し、足元を払って反対側へ掬い上げる。
+    case 'backhand': return brace(rig({
+      handR:[[6,6,16],[5,3,12],[1,9,14],[-4,6,24]][f] as V3,
+      dir:[[0.94,-0.25,-0.15],[0.8,-0.46,-0.38],[-0.28,0.92,-0.17],[-0.75,0.1,0.65]][f] as V3,
+      footL:[4,6,0], footR:[-4,[-4,-2,4,5][f],0], twist:[0.7,0.98,-0.24,-0.62][f],
+      lean:[0.22,0.38,0.26,0.03][f], drop:[2,3.1,2.4,0.4][f], sway:-1.4,
+    }),5.1);
+    // 跳ぶ瞬間は脚を縮め、重い閂の腹を押しつけるように着地する。
+    case 'leap': return brace(rig({
+      handR:[[-11,5,12],[-10,3,33],[-9,12,5],[-9,11,4]][f] as V3,
+      dir:[1,[0.13,-0.34,0.06,0][f],[0.2,0.44,-0.14,-0.07][f]],
+      footL:[4,4,f===1?5:0], footR:[-4,f===1?-7:-3,f===1?8:0],
+      drop:[4,0.1,6.4,5.5][f], lean:[0.43,-0.23,0.75,0.71][f], twist:f===1?-0.4:0, nod:-0.22,
+    }),16.2);
     case 'chop': { const g = heavySwing('chop', f); return [g, SIDE]; }
     case 'stagger': { const g = reel(f, { handR: [-11, 1, 12], dir: [-0.5, 0.4, -0.77] }); return at(g, [12.4, 1 - f, 13], [0.34, -0.1, 0.94], [0.8, -0.6, 0]); }
     case 'down': return at(rig({ handR: [-10.4, 0.8, 12], dir: [-0.1, 0.1, -0.98] }), [11, 1, 15], [0.1, 0, 1], [1, 0, 0]);
@@ -97,6 +133,6 @@ const make = (bare: boolean): BossArt['make'] => (m, p, f) => {
 };
 const lerp = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-export const WARDEN: BossArt = { r: 2.05, half: 27, height: 60, mats, n: { walk: 4, attack: 4, crouch: 2, run: 4, slam: 4, guard: 1, horn: 2, stagger: 2, down: 1 }, laid: 22, make: make(false) };
+export const WARDEN: BossArt = { r: 2.05, half: 27, height: 60, mats, n: { walk: 4, attack: 4, crouch: 2, run: 4, slam: 4, guard: 1, horn: 2, stagger: 2, down: 3 }, laid: 22, make: make(false) };
 /** 扉が割れた後。 */
-export const WARDEN_BARE: BossArt = { r: 2.05, half: 32, height: 60, mats, n: { walk: 4, sweep: 4, chop: 4, guard: 1, crouch: 2, run: 4, horn: 2, stagger: 2, down: 1 }, laid: 22, make: make(true) };
+export const WARDEN_BARE: BossArt = { r: 2.05, half: 32, height: 60, span: { sweep: 33, backhand: 34 }, mats, n: { walk: 4, attack: 4, slam: 4, sweep: 4, backhand: 4, chop: 4, leap: 4, guard: 1, crouch: 2, run: 4, horn: 2, stagger: 2, down: 3 }, laid: 22, make: make(true) };

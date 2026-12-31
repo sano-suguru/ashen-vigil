@@ -21,7 +21,11 @@ function coil(p: string, f: number): Coil {
     case 'rise': return ([{ p: [[0, 0, -10], [0, 0, -5], [0, 0, 0], [0, 0, 4], [0, 0, 9]], open: 1 }, { p: [[0, -1, -6], [0, -1, 8], [0, 0, 22], [0, 0, 36], [0, 1, 46]], open: 1 }, { p: [[0, -4, -6], [0, -4, 8], [0, -3, 22], [0, 2, 33], [0, 10, 35]], open: 0.55 }] as Coil[])[f];
     case 'crouch': return ([{ p: [[0, -9, -4], [0, -9, 12], [0, -4, 24], [0, 5, 24], [0, 11, 14]], open: 0.35 }, { p: [[0, -9, -4], [0, -8, 9], [0, -2, 17], [0, 6, 13], [0, 10, 2]], open: 0.1 }] as Coil[])[f];
     case 'stagger': return ([{ p: [[0, -9, -4], [1, -10, 9], [4, -10, 21], [9, -6, 28], [14, 2, 25]], open: 0.8 }, { p: [[0, -9, -4], [0, -8, 8], [4, -4, 15], [10, 3, 14], [14, 11, 7]], open: 0.7 }] as Coil[])[f];
-    case 'down': return { p: [[-10, -18, 3], [-4, -13, 6], [5, -8, 6], [3, 1, 6], [-3, 9, 6], [-1, 18, 5]], open: 0.8, lie: true };
+    case 'down':
+      // 中ほどから折れて、口は最後まで餌を探す。
+      if (!f) return { p: [[0, -10, -5], [1, -9, 10], [8, -10, 21], [13, -2, 21], [10, 7, 17]], open: 1, roll: 0.6 };
+      if (f === 1) return { p: [[-5, -15, -2], [2, -10, 7], [9, -7, 11], [6, 0, 8], [0, 8, 11], [-3, 15, 13]], open: 0.38, roll: 0.29 };
+      return { p: [[-10, -18, 3], [-4, -13, 6], [5, -8, 6], [3, 1, 6], [-3, 9, 6], [-1, 18, 5]], open: 0.8, lie: true };
     case 'attack': return ([{ p: [[0, -9, -4], [0, -10, 11], [0, -9, 24], [0, -3, 33], [0, 6, 35]], open: 0.4 }, { p: [[0, -9, -4], [0, -12, 11], [0, -14, 25], [0, -9, 37], [0, 0, 42]], open: 0.2 }, { p: [[0, -9, -4], [0, -7, 9], [0, 0, 16], [0, 11, 13], [0, 17, 6]], open: 0.6 }, { p: [[0, -9, -4], [0, -7, 8], [0, 0, 14], [0, 11, 10], [0, 17, 4]], open: 0.35 }] as Coil[])[f];
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a), c = Math.cos(a); return { p: [[0, -9, -4], [s * 1.6, -9.5, 9], [s * 3, -7 + c, 20 + c], [s * 1.4, 0 + c, 28 + c * 1.4], [-s * 1.6, 9 + c, 28 + c * 2]], open: 0.3 + Math.max(0, s) * 0.2, tail: true, roll: s }; }
   }
@@ -33,7 +37,7 @@ function curve(p: readonly V3[], t: number): V3 {
 }
 
 export const QUARRY_WORM: BossArt = {
-  r: 1.95, half: 32, height: 58, mats, n: { walk: 4, sweep: 4, spill: 4, attack: 4, rise: 3, crouch: 2, stagger: 2, down: 1 },
+  r: 1.95, half: 32, height: 58, span: { sweep: 39, attack: 33, down: 34 }, mats, n: { walk: 4, sweep: 4, spill: 4, attack: 4, rise: 3, crouch: 2, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = coil(p, f), N = 46, at = (t: number): V3 => curve(g.p, t), len = g.p.slice(1).reduce((n, q, i) => n + Math.hypot(q[0] - g.p[i][0], q[1] - g.p[i][1], q[2] - g.p[i][2]), 0);
     const frame = (t: number): { c: V3; T: V3; Sx: V3; D: V3 } => { const a = at(Math.max(0, t - 0.02)), b = at(Math.min(1, t + 0.02)), T = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), Sx = norm([1 - T[0] * T[0], -T[0] * T[1], -T[0] * T[2]]); return { c: at(t), T, Sx, D: cross(Sx, T) }; };

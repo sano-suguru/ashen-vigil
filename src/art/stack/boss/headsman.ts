@@ -37,7 +37,9 @@ function pose(p: string, f: number): Rig {
     case 'guard': return rig({ drop: 0.4, lean: 0.02, footR: [-3.8, 0, 0], footL: [3.8, 0.6, 0], handR: [-0.7, 6.8, 21], handL: [0.8, 7, 22.8], dir: [0, 0.03, -1], edge: [1, 0, 0] });
     case 'kneel': return rig({ kneel: true, drop: 8.4, lean: 0.34, nod: 0.45, handR: [-0.7, 9, 15], handL: [0.8, 9, 16.8], dir: [0, 0.06, -1], edge: [1, 0, 0] });
     case 'stagger': return reel(f);
-    case 'down': return rig({ handR: [-9.4, 0.6, 13], dir: [-0.2, 0.1, -0.97], handL: [9, 0.4, 13] });
+    case 'down':
+      if (f < 2) return rig({ kneel: !f, drop: f ? 5 : 8.6, lean: f ? -0.02 : 0.19, nod: 0.06, handR: [-5, 4, 13], dir: [-0.51, 0.48, -0.71], handL: [8, 4, 11] });
+      return rig({ handR: [-9.4, 0.6, 13], dir: [-0.2, 0.1, -0.97], handL: [9, 0.4, 13] });
     default: { // 歩き：大剣の先を引きずる
       const g = rig({ lean: 0.2, footR: [-3, 0, 0], footL: [3, 0, 0], nod: 0.1 }); stride(g, f); const s = Math.sin((f / 4) * 6.2832);
       g.handR = [-7.8, -1.4 - s, 13 - g.drop * 0.4]; g.dir = [-0.24, -0.86, -0.44]; g.edge = [0, -0.4, -0.9]; g.handL = [8.4, 1.6 + s * 2.4, 13]; return g;
@@ -46,7 +48,7 @@ function pose(p: string, f: number): Rig {
 }
 
 export const HEADSMAN: BossArt = {
-  r: 2.05, half: 34, height: 62, mats, n: { walk: 4, sweep: 4, chop: 4, trail: 4, chain: 4, call: 2, leap: 4, hang: 4, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 18,
+  r: 2.05, half: 34, height: 62, span: { sweep: 39, chop: 38 }, mats, n: { walk: 4, sweep: 4, chop: 4, trail: 4, chain: 4, call: 2, leap: 4, hang: 4, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p0, f) {
     const p: string = p0;
     const g = pose(p, f), b = new Body(m, g, { hip: 14.6, waist: 17, sho: 26, head: 28.4, wide: 8.4 });

@@ -27,10 +27,10 @@ MATS[SPOT] = { r: rp(0x4f5a49, 0.15, 0.3) };
 MATS[EYE] = { r: R(0xcdc68e, 0xcdc68e, 0xcdc68e, 0xcdc68e), flat: 0xcdc68e, glow: true };
 MATS[SOCKET] = { r: R(0x2a1a14, 0x2a1a14, 0x2a1a14, 0x2a1a14), flat: 0x2a1a14 };
 
-export type BlPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down' | 'emerge';
-export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
+export type BlPose = 'shove' | 'flail' | 'walk' | 'attack' | 'spew' | 'guard' | 'stagger' | 'down' | 'emerge';
+export const BL_POSES: [BlPose, number][] = [['walk', 4], ['attack', 3], ['spew', 4], ['flail', 7], ['shove', 6], ['guard', 1], ['stagger', 2], ['down', 1], ['emerge', 6]];
 
-interface Rig { crouch: number; lean: number; stride: [number, number]; pulse: number; handR: V3; handL: V3 }
+interface Rig { crouch: number; lean: number; stride: [number, number]; pulse: number; sick?: boolean; handR: V3; handL: V3 }
 
 function rigOf(pose: BlPose, f: number): Rig {
   const r: Rig = { crouch: 0, lean: 0.04, stride: [0, 0], pulse: 0, handR: [-6.4, 1.2, 8.6], handL: [6.4, 1.0, 8.6] };
@@ -45,6 +45,33 @@ function rigOf(pose: BlPose, f: number): Rig {
       if (f === 0) { r.lean = -0.04; r.handR = [-4.2, 2.2, 22.5]; r.handL = [4.2, 2.2, 22.5]; }
       if (f === 1) { r.crouch = 1; r.lean = 0.24; r.stride = [2.2, -1.8]; r.pulse = 1; r.handR = [-3.0, 8.4, 11]; r.handL = [3.0, 8.4, 11]; }
       if (f === 2) { r.lean = 0.1; r.handR = [-3.6, 7.6, 14]; r.handL = [3.6, 7.4, 14]; }
+      break;
+    case 'shove': {
+      // 腹に隠していた札を出して片足を踏み込み、先に右の掌で背中を押す。
+      r.crouch=[2.7,2.1,1.3,0,1.6,1.2][f];
+      r.lean=[0.13,0.06,-0.18,-0.04,0.44,0.22][f];
+      r.pulse=[0.8,0.9,2.1,1.2,0.3,0.8][f];
+      r.stride=[[-2,2],[-3,2],[-1,2],[2,0],[4,-1],[3,0]][f] as [number,number];
+      const x=[3,1,6,7,4,6][f],y=[7,9,5,6,13,9][f],z=[10,14,17,20,15,10][f];
+      r.handR=[-x,y,z];r.handL=[5,y-3,z-3];
+      break;
+    }
+    case 'flail': {
+      // 水底の石を引きずり、縄を束ね、足を踏み換えて腹の重みで振る。
+      r.crouch = [2.2,1.4,0.5,0,0.6,0.3,1.2][f];
+      r.lean = [0.31,0.14,-0.08,-0.32,-0.2,-0.26,0.07][f];
+      const lead=[-2,-2,1,2,-2,2,-1][f];
+      r.stride=[lead,-lead];
+      const h=[4,8,12,15,15,16,10][f], w=[5,5,7,7,7,8,6][f];
+      r.handR=[-2,w-0.5,h]; r.handL=[1,w,h+0.5];
+      break;
+    }
+    case 'spew':
+      // 腹を脇から締めて反り返り、噴き出す瞬間に両腕を背後へ逃がす。
+      r.sick=true; r.crouch=[1.1,0,0.5,1.8][f]; r.lean=[0.12,-0.42,0.35,0.48][f];
+      r.pulse=[1.3,2.6,0.5,-0.9][f]; r.stride=[-2,2];
+      for (const side of [-1,1]) r[side<0?'handR':'handL'] =
+        [side*[5.6,4.6,9.2,7.4][f],[6,5,-4,-1][f],[9,14,17,9][f]];
       break;
     case 'guard': r.crouch = 1; r.handR = [-2.4, 5.6, 15.5]; r.handL = [2.4, 5.6, 15.7]; break;
     case 'stagger': r.crouch = f; r.lean = -0.12 - f * 0.04; r.handR = [-9, 0.6, 14]; r.handL = [9, 1.0, 13.6]; break;
@@ -91,7 +118,7 @@ function build(g: Rig, r: number, f: number): Model {
   // 胴：張り出した腹（前と横へ）と、腹の上に乗る厚い胸と肩。腰には服の切れ端。
   const bc: V3 = [0, 2.0, hip + 3.6]; // 腹は前へ大きく張り出す（横から見て、ドット絵の腹の張り出し 3 より大きく）
   const brx = 5.5 + g.pulse * 0.35, bry = 5.2 + g.pulse * 0.45, brz = 4.8 + g.pulse * 0.2;
-  m.fill(Part.Body, [-8, -6, hip - 2], [8, 8, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, [-8, -8, hip - 4], [8, 11, sho + 3], (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const inBelly = (lx / brx) ** 2 + ((ly - bc[1]) / bry) ** 2 + ((lz - bc[2]) / brz) ** 2 <= 1;
     const t = (lz - (hip + 3)) / (sho - (hip + 3));
@@ -118,7 +145,13 @@ function build(g: Rig, r: number, f: number): Model {
   const n = rot([0, 1, 0], [0, 0, 0], g.lean);
   m.feature(add(hc, [-0.85, 2.05, 0.1]), n, EYE);
   m.feature(add(hc, [0.85, 2.05, 0.1]), n, SOCKET);
-  m.feature(add(hc, [0, 2.0, -1.1]), n, SOCKET);
+  if (g.sick) {
+    const jaw=add(hc,[0,1.9,-1]), spit=add(jaw,[0,1.4,0]);
+    m.ell(Part.Head,jaw,1.6,1.3,1.65,SPLIT);
+    m.ell(Part.Head,spit,1.45,1.1,1.1,OOZE);
+    m.cap(Part.Extra,spit,add(spit,[0,[0,0.8,4,0.4][f],[-1,-1,3,-3.7][f]]),0.8,BOIL,true);
+    m.feature(spit,n,BOIL);
+  } else m.feature(add(hc, [0, 2.0, -1.1]), n, SOCKET);
   return m;
 }
 

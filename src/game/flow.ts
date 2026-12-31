@@ -9,6 +9,8 @@ const FAR = 65535, BUCKETS = 128;
 const PINCH = 60;
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
+const DELTA = DX.map((x,i) => x+DY[i]*GRID_W);
+
 export class Flow {
   /** いま読める地図と、作りかけの地図。 */
   private cur = new Uint16Array(GRID_W * GRID_H).fill(FAR);
@@ -41,27 +43,48 @@ export class Flow {
   step(z: Zone, cells: number): void {
     if (!this.busy) return;
     const { next, buckets, max, walls } = this, nav = z.nav;
-    let n = cells;
-    while (this.left > 0 && n > 0) {
-      const b = buckets[this.at % BUCKETS];
-      if (!b.length) { this.at++; continue; }
-      const k = b.pop()!; this.left--; n--;
+    let n = cells, at = this.at, left = this.left;
+    while (left > 0 && n > 0) {
+      const b = buckets[at % BUCKETS];
+      if (!b.length) { at++; continue; }
+      const k = b.pop()!; left--; n--;
       const d = next[k];
-      if (d !== this.at || d > max) continue;
+      if (d !== at || d > max) continue;
       const x = k % GRID_W, y = (k / GRID_W) | 0;
       if (x < 1 || y < 1 || x > GRID_W - 2 || y > GRID_H - 2) continue;
-      for (let i = 0; i < 8; i++) {
-        const j = k + DX[i] + DY[i] * GRID_W, v = nav[j];
-        let c = i < 4 ? 5 : 7;
-        if (v !== FREE) { if ((v === WALLED || v === GATED) && walls) c += v === GATED ? 34 : 46; else continue; }
-        else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
+      // 平地の歩数でも近道にならない方角をまとめて省く。上位から DX・DY の順で調べる。
+      // 同じ手間のマスを積む順を変えると、更新の切れ目で敵の辿る道まで変わってしまう。
+      const east = k + 1, west = k - 1, north = k - GRID_W, south = k + GRID_W;
+      const straight = d + 5, diagonal = d + 7;
+      let open =
+        (Number(next[east] > straight) << 31) |
+        (Number(next[west] > straight) << 30) |
+        (Number(next[south] > straight) << 29) |
+        (Number(next[north] > straight) << 28) |
+        (Number(next[south + 1] > diagonal) << 27) |
+        (Number(next[north + 1] > diagonal) << 26) |
+        (Number(next[south - 1] > diagonal) << 25) |
+        (Number(next[north - 1] > diagonal) << 24);
+      while (open) {
+        const i = Math.clz32(open);
+        open ^= 0x80000000 >>> i;
+        const j = k + DELTA[i];
+        let cost = i < 4 ? straight : diagonal;
+        const v = nav[j];
+        if (v !== FREE) {
+          if (!walls || (v !== WALLED && v !== GATED)) continue;
+          cost += v === GATED ? 34 : 46;
+        } else if (i >= 4 && (nav[k + DX[i]] !== FREE || nav[k + DY[i] * GRID_W] !== FREE)) continue;
         // 塞がりの脇は遠回りに数え、壁を擦らずに歩かせる。
-        if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) c += 5;
-        if (i < 4) { const o = i < 2 ? GRID_W : 1; if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE) && v === FREE) c += PINCH; }
-        const e = d + c;
-        if (e < next[j]) { next[j] = e; buckets[e % BUCKETS].push(j); this.left++; }
+        if (nav[j + 1] !== FREE || nav[j - 1] !== FREE || nav[j + GRID_W] !== FREE || nav[j - GRID_W] !== FREE) cost += 5;
+        if (i < 4 && v === FREE) {
+          const o = i < 2 ? GRID_W : 1;
+          if ((nav[k + o] !== FREE || nav[j + o] !== FREE) && (nav[k - o] !== FREE || nav[j - o] !== FREE)) cost += PINCH;
+        }
+        if (cost < next[j]) { next[j] = cost; buckets[cost % BUCKETS].push(j); left++; }
       }
     }
+    this.at = at; this.left = left;
     if (this.left <= 0) { this.next = this.cur; this.cur = next; this.busy = false; this.ready = true; }
   }
 

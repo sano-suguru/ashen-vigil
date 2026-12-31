@@ -5,8 +5,8 @@ import { figures, type Tile } from '../../render/atlas';
 //       こちらを向いた時、人物の右手は画面の左、つまり -x の側になる。
 // 素材：前のドット絵の rampOf と同じ作りの 4 段の色（明・中・陰・深い陰）。光る物・半ば透ける物（網目で描く）も選べる。
 // 焼き方：屍者の試しと同じ 4 つの工夫（色の段・部位の境目の線・細い物の拾い方・目鼻の置き直し）を常に入れる。
-import { hash3 } from '../../render/voxel';
-import { SQ } from '../../render/stack';
+import { SQ, hash3 } from '../../render/voxel';
+import { projection } from './projection';
 
 export type V3 = [number, number, number];
 export type Ramp = [number, number, number, number];
@@ -38,43 +38,81 @@ interface Feature { p: V3; n: V3; mat: number }
 /** 部位。内側の線は、別の部位どうしの境目に引く。 */
 export const enum Part { Body = 1, Head, ArmR, ArmL, LegR, LegL, ItemR, ItemL, Extra }
 
+export interface Sections {
+  /** 層ごとの最初の行、行ごとの最初の点と終わり、細い物のある層。 */
+  start: Uint32Array;
+  runs: Uint32Array;
+  fine: Uint8Array;
+}
+
 export class Model {
   readonly w: number; readonly d: number; readonly h: number;
   readonly mat: Uint8Array;
   readonly thin: Uint8Array;
   readonly part: Uint8Array;
   readonly features: Feature[] = [];
+  /** 組み終わって、もう形を変えない姿だけ。 */
+  sections?: Sections;
   readonly c: number;
-  constructor(readonly r: number, readonly mats: Mat[], half = 13, height = 40) {
-    this.w = this.d = Math.ceil(half * r) * 2;
-    this.h = Math.ceil(height * r);
+  constructor(readonly r: number, readonly mats: Mat[], half = 13, height = 40, restore?: { w:number; h:number; bytes:Uint8Array }) {
+    this.w = this.d = restore?.w ?? Math.ceil(half * r) * 2;
+    this.h = restore?.h ?? Math.ceil(height * r);
     this.c = this.w / 2;
-    this.mat = new Uint8Array(this.w * this.d * this.h);
-    this.thin = new Uint8Array(this.mat.length);
-    this.part = new Uint8Array(this.mat.length);
+    const n = this.w*this.d*this.h;
+    const bytes = restore?.bytes ?? new Uint8Array(n*3);
+    this.mat = bytes.subarray(0,n);
+    this.thin = bytes.subarray(n,2*n);
+    this.part = bytes.subarray(2*n,3*n);
   }
   idx(i: number, j: number, k: number) { return i + (j + k * this.d) * this.w; }
 
   /**
    * lo..hi の範囲のボクセルの中心（ワールドの単位）で test を呼び、返った素材を置く。
+   * row は行の頭で一度呼び、同じ高さと奥行きの座標変換を共有する。false の行は空。
    * 0 は何もしない、-1 は消す。thin の物は、ピクセルの中心で外れても掛かっていれば描く（指・刃など）。
    */
-  fill(part: Part, lo: V3, hi: V3, test: (x: number, y: number, z: number) => number, thin = false): void {
+  fill(part: Part, lo: V3, hi: V3, test: (x: number, y: number, z: number) => number, thin = false, row?: (y: number,z: number) => boolean): void {
     const r = this.r, c = this.c;
     const i0 = Math.max(0, Math.floor(c + lo[0] * r)), i1 = Math.min(this.w - 1, Math.ceil(c + hi[0] * r));
     const j0 = Math.max(0, Math.floor(c + lo[1] * r)), j1 = Math.min(this.d - 1, Math.ceil(c + hi[1] * r));
     const k0 = Math.max(0, Math.floor(lo[2] * r)), k1 = Math.min(this.h - 1, Math.ceil(hi[2] * r));
-    for (let k = k0; k <= k1; k++)
-      for (let j = j0; j <= j1; j++)
+    for (let k = k0; k <= k1; k++) {
+      const z = (k+0.5)/r;
+      for (let j = j0; j <= j1; j++) {
+        const y = (j+0.5-c)/r;
+        if (row && !row(y,z)) continue;
+        const base = this.idx(0,j,k);
         for (let i = i0; i <= i1; i++) {
-          const v = test((i + 0.5 - c) / r, (j + 0.5 - c) / r, (k + 0.5) / r);
+          const v = test((i+0.5-c)/r,y,z);
           if (!v) continue;
-          const at = this.idx(i, j, k);
+          const at = base+i;
           if (v < 0) { this.mat[at] = 0; this.thin[at] = 0; this.part[at] = 0; continue; }
           this.mat[at] = v;
           this.thin[at] = thin ? 1 : 0;
           this.part[at] = part;
         }
+      }
+    }
+  }
+  /** 胴に沿って塗る幅は、腕や襟の向きと独立している。腰から上のひねりは奥行きと高さで決まり、横には変わらない。 */
+  trunk(part: Part, lo: V3, hi: V3, f: (x: number,y: number,z: number) => number,
+        g: {lean:number; twist:number; drop:number}, hip:number, shoulder:number, from:V3, to:V3, thin:boolean): void {
+    const ca = Math.cos(g.lean), sa = Math.sin(g.lean);
+    let y0 = 0, z0 = 0, cos = 1, sin = 0;
+    const radius = Math.hypot(Math.max(-lo[0],hi[0]),Math.max(-lo[1],hi[1]));
+    this.fill(part, from, to, x => {
+      const a = x*cos-y0*sin, b = x*sin+y0*cos;
+      return a<lo[0] || a>hi[0] || b<lo[1] || b>hi[1] ? 0 : f(a,b,z0);
+    }, thin, (y,z) => {
+      const h = z + g.drop - hip;
+      z0 = hip + y*sa + h*ca;
+      if (z0<lo[2] || z0>hi[2]) return false;
+      y0 = y*ca - h*sa;
+      if (Math.abs(y0)>radius+0.001) return false;
+      const a = -g.twist * Math.max(0,Math.min(1,(z0-hip)/(shoulder-hip)));
+      cos = Math.cos(a); sin = Math.sin(a);
+      return true;
+    });
   }
   box(part: Part, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: number | ((x: number, y: number, z: number) => number)): void {
     this.fill(part, [x0, y0, z0], [x1, y1, z1], (x, y, z) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1 ? (typeof col === 'number' ? col : col(x, y, z)) : 0));
@@ -209,76 +247,86 @@ export function shadeFigure(m: Model, angle: number): FigureShading {
   const lm: V3 = [L[0] * c + L[1] * s, -L[0] * s + L[1] * c, L[2]];
   const cosE = Math.sqrt(1 - SQ * SQ);
 
-  // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも記録する。
-  const look = (u: number, v: number, z: number) => {
-    const mx = Math.floor(u * c + v * s + hw), my = Math.floor(-u * s + v * c + hd);
-    if (mx < 0 || my < 0 || mx >= m.w || my >= m.d) return -1;
-    const at = m.idx(mx, my, z);
-    return m.mat[at] ? at : -1;
-  };
-  const sub = [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]];
-  const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
-
-  // ボクセルごとの色：面の向き（近所から求める）と光で、4 段のどれかに丸める。くぼみと足元は一段暗く。
-  const lit = new Uint8Array(m.mat.length);
+  const { cells, depth, center } = projection(m.w, angle, W);
+  const { w, mat, thin, sections } = m, size = w * w;
+  // 行の両端を求めれば、その間の点の投影も必ず両端の投影の間にある。
+  // 外枠と細い物の有無だけを調べ、内側の陰は最後に一度だけ計算する。
   for (let z = 0; z < m.h; z++) {
     let x0 = W, x1 = -1, y0 = H, y1 = -1, hasThin = false;
-    const dz0 = z === 0 ? 0 : -1, dz1 = z === m.h - 1 ? 0 : 1;
-    for (let y = 0; y < m.d; y++)
-      for (let x = 0; x < m.w; x++) {
-        const at = m.idx(x, y, z), mt = m.mat[at];
-        if (!mt) continue;
-        if (m.thin[at]) hasThin = true;
-        // 色を決める時に、この層にあるボクセルの中心を画面に映して外枠を取る。
-        const u = x + 0.5 - hw, v = y + 0.5 - hd;
-        const px = ax + u * c - v * s, py = ay - z + (u * s + v * c) * SQ;
-        x0 = Math.min(x0, px); x1 = Math.max(x1, px);
-        y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-        const def = m.mats[mt];
-        if (def.flat != null) continue;
-        let nx = 0, ny = 0, nz = 0, filled = 0;
-        // 周囲の 26 点ごとに箱の内外を判定せず、行の両端だけを先に決める。
-        const dx0 = x === 0 ? 0 : -1, dx1 = x === m.w - 1 ? 0 : 1;
-        const dy0 = y === 0 ? 0 : -1, dy1 = y === m.d - 1 ? 0 : 1;
-        for (let dz = dz0; dz <= dz1; dz++)
-          for (let dy = dy0; dy <= dy1; dy++) {
-            const row = m.idx(x, y + dy, z + dz);
-            for (let dx = dx0; dx <= dx1; dx++) if (m.mat[row + dx]) { nx -= dx; ny -= dy; nz -= dz; filled++; }
-          }
-        filled--; // 自分自身は数えない（向きへの寄与は 0）。
-        const n = nx || ny || nz ? norm([nx, ny, nz]) : ([0, 0, 1] as V3);
-        const d = n[0] * lm[0] + n[1] * lm[1] + n[2] * lm[2];
-        let i = d > 0.55 ? 0 : d > -0.05 ? 1 : d > -0.55 ? 2 : 3;
-        if (filled > 19 && i < 3) i++;
-        if (z < 1.5 * m.r && i < 2) i = 2;
-        lit[at] = i;
+    const base = z * size;
+    const from = sections ? sections.start[z]/2 : 0, to = sections ? sections.start[z+1]/2 : w;
+    if (sections) hasThin = !!sections.fine[z];
+    for (let j=from; j<to; j++) {
+      let y = j, first = 0, last = w - 1;
+      if (sections) {
+        const begin = sections.runs[j*2];
+        y = Math.floor((begin-base)/w);
+        first = begin % w;
+        last = first + sections.runs[j*2+1] - begin - 1;
+      } else {
+        const row = base + y*w;
+        while (first < w && !mat[row + first]) first++;
+        if (first === w) continue;
+        while (!mat[row + last]) last--;
+        if (!hasThin) for (let i = first; i <= last; i++) if (thin[row+i]) { hasThin = true; break; }
       }
-
-    // ピクセルの中で試す点がボクセルに届く範囲だけを調べる。中心から角までは回しても 1 未満。
+      const u = first + 0.5 - hw, v = y + 0.5 - hd, end = last + 0.5 - hw;
+      const px = ax + u * c - v * s, qx = ax + end * c - v * s;
+      const py = ay - z + (u * s + v * c) * SQ, qy = ay - z + (end * s + v * c) * SQ;
+      x0 = Math.min(x0, px, qx); x1 = Math.max(x1, px, qx);
+      y0 = Math.min(y0, py, qy); y1 = Math.max(y1, py, qy);
+    }
     if (x1 < x0) continue;
     const left = Math.max(0, Math.floor(x0 - 1)), right = Math.min(W, Math.ceil(x1 + 1));
     const top = Math.max(0, Math.floor(y0 - 1)), bottom = Math.min(H, Math.ceil(y1 + 1));
     for (let Y = top; Y < bottom; Y++) {
-      const v0 = (Y + 0.25 - ay + z) / SQ, v1 = (Y + 0.75 - ay + z) / SQ;
-      for (let X = left; X < right; X++) {
-        // 縦は SQ（0.5）でつぶれるので、1 ピクセルの行に奥行きのボクセルが 2 列入る。2 点で拾い、手前の方を取る
-        // （1 点だけだと、奥行き 1 ボクセルの薄い物（陣羽織など）が、角度によって丸ごと消える）。
-        let at = look(X + 0.5 - ax, v0, z);
-        const at2 = look(X + 0.5 - ax, v1, z);
-        if (at2 >= 0 && (at < 0 || front(at2) > front(at))) at = at2;
-        if (at < 0 && hasThin) for (const [a, b] of sub) {
-          const t = look(X + a - ax, (Y + b - ay + z) / SQ, z);
-          if (t >= 0 && m.thin[t]) { at = t; break; }
+      let j = 6 * ((Y + z - ay + center) * W + left);
+      for (let X = left; X < right; X++, j += 6) {
+        let a = cells[j];
+        if (a < 0 || !mat[base + a]) {
+          a = cells[j + 1];
+          if (a < 0 || !mat[base + a]) {
+            if (!hasThin) continue;
+            a = -1;
+            for (let k = j + 2; k < j + 6; k++) {
+              const q = cells[k];
+              if (q >= 0 && thin[base + q] && mat[base + q]) { a = q; break; }
+            }
+            if (a < 0) continue;
+          }
         }
-        if (at < 0) continue;
-        if (m.mats[m.mat[at]].dither && (X + Y) % 2 === 0) continue;
-        const mx = at % m.w, my = Math.floor(at / m.w) % m.d;
-        const vv = (mx + 0.5 - hw) * s + (my + 0.5 - hd) * c;
+        const at = base + a, mt = mat[at];
+        if (m.mats[mt].dither && (X + Y) % 2 === 0) continue;
         const p = X + Y * W;
-        col[p] = (m.mat[at] << 3) | lit[at];
-        dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
+        col[p] = mt << 3;
+        dep[p] = (depth[a] * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
       }
     }
+  }
+
+  // 層をすべて重ねて表に残った画素だけ、周囲の26点から面の向きを求める。
+  // 巨体の内部や隠れた背面にも陰を付けていた。目鼻はこの後、陰より手前に置く。
+  for (let p = 0; p < idx.length; p++) {
+    const at = idx[p];
+    if (at < 0 || m.mats[m.mat[at]].flat != null) continue;
+    const x = at % m.w, y = Math.floor(at / m.w) % m.d, z = Math.floor(at / (m.w * m.d));
+    const dz0 = z === 0 ? 0 : -1, dz1 = z === m.h - 1 ? 0 : 1;
+    let nx = 0, ny = 0, nz = 0, filled = 0;
+    // 周囲の 26 点ごとに箱の内外を判定せず、行の両端だけを先に決める。
+    const dx0 = x === 0 ? 0 : -1, dx1 = x === m.w - 1 ? 0 : 1;
+    const dy0 = y === 0 ? 0 : -1, dy1 = y === m.d - 1 ? 0 : 1;
+    for (let dz = dz0; dz <= dz1; dz++)
+      for (let dy = dy0; dy <= dy1; dy++) {
+        const row = m.idx(x, y + dy, z + dz);
+        for (let dx = dx0; dx <= dx1; dx++) if (m.mat[row + dx]) { nx -= dx; ny -= dy; nz -= dz; filled++; }
+      }
+    filled--; // 自分自身は数えない（向きへの寄与は 0）。
+    const n = nx || ny || nz ? norm([nx, ny, nz]) : ([0, 0, 1] as V3);
+    const d = n[0] * lm[0] + n[1] * lm[1] + n[2] * lm[2];
+    let i = d > 0.55 ? 0 : d > -0.05 ? 1 : d > -0.55 ? 2 : 3;
+    if (filled > 19 && i < 3) i++;
+    if (z < 1.5 * m.r && i < 2) i = 2;
+    col[p] |= i;
   }
 
   // 目鼻の置き直し：見えている向きで、手前に隠す物がなければ 1 ピクセル置く。
@@ -394,7 +442,8 @@ const tips = new WeakMap<Model, Tip | null>();
 export function tipOf(m: Model): Tip | null {
   const had = tips.get(m); if (had !== undefined) return had;
   let eye: V3 | null = null; const best: Record<number, { d: number; p: V3 }> = {}, mid = m.h * 0.35, { part, w, d, c } = m;
-  for (let at = 0; at < part.length; at++) { const q = part[at]; if (q !== Part.ItemR && q !== Part.ArmR && q !== Part.Head) continue; const i = at % w, j = Math.floor(at / w) % d, k = Math.floor(at / (w * d)), x = i + 0.5 - c, y = j + 0.5 - c, e = x * x + y * y + (k - mid) * (k - mid); if (!best[q] || e > best[q].d) best[q] = { d: e, p: [x, y, k + 0.5] }; }
+  const runs = m.sections?.runs ?? [0,part.length];
+  for (let t=0; t<runs.length; t+=2) for (let at=runs[t]; at<runs[t+1]; at++) { const q = part[at]; if (q !== Part.ItemR && q !== Part.ArmR && q !== Part.Head) continue; const i = at % w, j = Math.floor(at / w) % d, k = Math.floor(at / (w * d)), x = i + 0.5 - c, y = j + 0.5 - c, e = x * x + y * y + (k - mid) * (k - mid); if (!best[q] || e > best[q].d) best[q] = { d: e, p: [x, y, k + 0.5] }; }
   // 目は、頭のいちばん遠い所から少し下がった前
   const h = best[Part.Head]?.p; if (h) eye = [h[0] * 0.4, h[1] + 2 * m.r, h[2] - 3 * m.r];
   const it = best[Part.ItemR], p = it ? { p: it.p, armed: true } : eye ?? best[Part.ArmR]?.p ? { p: (eye ?? best[Part.ArmR].p), armed: false } : null; tips.set(m, p); return p;

@@ -6,7 +6,11 @@ import { B_FOREST } from '../terrain';
 
 const C = 2048;
 /** 三つの道の向き（東・西・北）。土地の順と同じ。 */
+export const GATE_ROADS = ['field','marsh','high'] as const;
 export const ROADS = [{ ang: 0.12, d: 1120 }, { ang: 3.05, d: 1150 }, { ang: -1.42, d: 1100 }] as const;
+
+// 門から灯へ向かう道が鍛冶屋の軒先で折れる。最初の案内と道に同じ位置を使う。
+export const FORECOURT = [{ x: C, y: C + 146 }, { x: C + 166, y: C + 146 }, { x: C + 314, y: C + 139 }] as const;
 
 export function buildHome(seed: number): Zone {
   const z = new Zone({ id: 'home', seed, name: '聖堂', level: 1 });
@@ -26,9 +30,10 @@ export function buildHome(seed: number): Zone {
   z.water.build(z.rivers, [], z.terrain.h, new Int32Array(z.terrain.h.length));
   const road = roads[1], i = pts.reduce((best, p, k) => { const d = Math.min(...road.map((q) => Math.hypot(q.x - p.x, q.y - p.y))); return d < best.d ? { d, k } : best; }, { d: 1e9, k: 0 }).k, p = pts[i];
   const near = road.reduce((a, q) => (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? q : a));
-  const bridge = { x: p.x, y: near.y, ang: Math.atan2(road[road.length - 1].y - road[0].y, road[road.length - 1].x - road[0].x), half: 46, kind: 'stone' as const, river: 0, i };
+  const bridge = { x: p.x, y: near.y, ang: Math.atan2(road[road.length - 1].y - road[0].y, road[road.length - 1].x - road[0].x), half: 46, broad: true, kind: 'stone' as const, river: 0, i };
   z.bridges.push(bridge);
-  bridgeCells(z, bridge, (k) => { z.ground[k] = G_BRIDGE; });
+  // 聖堂への荷車がすれ違った石橋。川から上がる巨体が脚を置ける幅を取る。
+  bridgeCells(z, bridge, (k) => { z.ground[k] = G_BRIDGE; }, 30);
   z.wet();
   c.shut();
   for (const r of roads) c.road(r, 17, G_ROAD);
@@ -45,8 +50,8 @@ export function buildHome(seed: number): Zone {
   z.marks.set('gate', { x: C, y: C + 330 });
   z.marks.set('in', { x: C, y: C + 284 });
   // 門の両脇の、低く崩れた石塀と墓地。
-  b.wall('stonewall', [{ x: C - 330, y: C + 336 }, { x: C - 48, y: C + 336 }], { gap: 0.42 });
-  b.wall('stonewall', [{ x: C + 48, y: C + 336 }, { x: C + 330, y: C + 336 }], { gap: 0.42 });
+  b.wall('stonewall', [{ x: C - 330, y: C + 336 }, { x: C - 54, y: C + 336 }], { gap: 0.42 });
+  b.wall('stonewall', [{ x: C + 54, y: C + 336 }, { x: C + 330, y: C + 336 }], { gap: 0.42 });
   c.patch(C - 230, C + 215, 130, G_GRAVE); c.patch(C + 225, C + 230, 100, G_GRAVE);
   b.graves({ x: C - 235, y: C + 215 }, 5, 4, 0.04, 0.3);
   b.graves({ x: C + 230, y: C + 235 }, 4, 3, -0.05, 0.4);
@@ -71,13 +76,19 @@ export function buildHome(seed: number): Zone {
   b.spot('npc', { x: C + 236, y: C + 70 }, '話す', { id: 'ferry', data: 'ferry', r: 28, when: 'join:ferry' });
   b.spot('npc', { x: C - 262, y: C + 34 }, '話す', { id: 'miner', data: 'miner', r: 28, when: 'join:miner' });
   b.spot('npc', { x: C + 118, y: C + 170 }, '話す', { id: 'deserter', data: 'deserter', r: 28, when: 'join:deserter' });
-  b.spot('npc', { x: C + 20, y: C + 236 }, '話す', { id: 'child', data: 'child', r: 28, when: 'join:child' });
-  const need = ['', 'land:marsh', 'land:high'], to = ['field', 'marsh', 'high'], label = ['農地と古戦場へ', '沼と森へ', '高地と灰の荒野へ'];
+  b.spot('npc', { x: C - 43, y: C + 197 }, '話す', { id: 'child', data: 'child', r: 28, when: 'join:child' });
+  const need = ['', 'land:marsh', 'land:high'], to = GATE_ROADS, label = ['農地と古戦場へ', '沼と森へ', '高地と灰の荒野へ'];
   ends.forEach((e, k) => { z.portals.push({ id: to[k], x: e.x + Math.cos(ROADS[k].ang) * 40, y: e.y + Math.sin(ROADS[k].ang) * 40, r: 92, to: to[k], at: 'home', label: label[k], look: 'road', ...(need[k] ? { need: need[k] } : {}) }); });
 
   b.clear.push({ x: C, y: C, r: 640 });
   c.thicket((x, y) => (y < C - 500 || x < C - 700 ? B_FOREST : B_FARM));
   c.groves(0.5, [{ x: C, y: C + 60, r: 420 }, ...ends.map((e) => ({ ...e, r: 120 })), ...roads.flat().map((q) => ({ ...q, r: 60 }))], () => B_FARM);
+  // 荷車が店の裏を抜けていた頃の道はそのまま。今通れる表の石畳を、東の街道まで延ばす。
+  c.road(FORECOURT, 15, G_PAVE);
+  // 東の道はシードで曲がる。街道に合流する所と、その先の道筋を残す。
+  const east = roads[0].filter(q => q.x >= FORECOURT[2].x + 170);
+  c.road([FORECOURT[2], east[0]], 17, G_ROAD);
+  for (let i = 0; i < east.length; i += 3) z.marks.set('east' + i / 3, east[i]);
   dress(z, c, 1, 60);
   const at = z.near(C, C + 284, 6);
   z.marks.set('in', at);

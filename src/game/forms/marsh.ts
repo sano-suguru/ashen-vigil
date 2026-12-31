@@ -1,6 +1,6 @@
 // 沼と森の主の、最後の形。
 import type { Game } from '../game';
-import type { Foe, Omen, Wound } from '../types';
+import type { Foe, Omen, Tell, Wound } from '../types';
 import { pose, face, charge, dmgOf, type Move, type Script } from '../foes';
 import { circle, ring, arc, line, foeStrike, inShape, type Shape } from '../combat';
 import { sweepBeam } from '../bosses';
@@ -15,7 +15,7 @@ function* beats(g: Game, f: Foe, list: readonly (() => Beat)[], o: { type: Wound
   for (const next of list) {
     const b = next(); pose(f, b.pose ?? o.pose, b.wind + 0.12, b.wind);
     for (const q of [...b.s, ...(b.mark ?? [])]) g.tell(f, q, b.wind, false, false, b.omen);
-    for (const q of b.safe ?? []) g.tell(f, q, b.wind, true, true);
+    for (const q of b.safe ?? []) g.tell(f, q, b.wind, false, true);
     yield b.wind;
     const h = g.hero; let done = !!b.spare?.() || !!b.safe?.some((q) => onSafe(g, q));
     for (const q of b.s) { const on = inShape(q, h.x, h.y, h.r); foeStrike(g, f, q, dmgOf(f) * (o.dmg ?? 1.1), o.type, { push: 120, spare: on && done }); done ||= on; o.show(q, b.safe ?? []); }
@@ -65,20 +65,57 @@ export const MARSH_FORMS: Record<string, Move['run']> = {
   // 舟が部屋の縁から内へ渦を巻いて漕ぎ、真ん中へ着くと、最後の一人を迎えに真っすぐ来る。
   *ferryman(g, f) {
     const { homeX: x, homeY: y } = f, turn = g.rng.chance(0.5) ? 1 : -1, a0 = Math.atan2(f.y - y, f.x - x), n = 18, SPEED = 430, ps = Array.from({ length: n + 1 }, (_, i) => { const a = a0 + turn * i * 0.66, r = 236 - (i / n) * 176; return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r }; });
-    pose(f, 'guard', 0.9); g.fx({ k: 'burrow', x: f.x, y: f.y }); let t = 1.1; const legs = ps.slice(1).map((q, i) => { const p = ps[i], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), Math.hypot(q.x - p.x, q.y - p.y), 22), at = t; t += l.r / SPEED; g.after(Math.max(0, at - 1.1), () => { if (f.state !== 'dead') g.tell(f, l, Math.min(at, 1.1), false, false, 'track').stay = l.r / SPEED; }); return l; });
-    f.hidden = true; f.immune = 1.1; yield 1.1; f.hidden = false; f.immune = 0; f.x = ps[0].x; f.y = ps[0].y; g.fx({ k: 'burrow', x: f.x, y: f.y });
-    let since = 9, k = 0; for (const l of legs) { pose(f, 'run', 0.6); f.heading = l.dir; for (let d = 0; d < l.r; d += SPEED / 60) { f.x = l.x + Math.cos(l.dir) * d; f.y = l.y + Math.sin(l.dir) * d; const s = circle(f.x, f.y, 24); g.smash(circle(f.x, f.y, 16)); if ((since += 1 / 60) > 0.5 && foeStrike(g, f, s, dmgOf(f), 'blunt', { push: 180 })) since = 0; if (k++ % 9 === 0) g.foePatch('rot', f.x, f.y, 20, 2.4, dmgOf(f) * 0.25); yield 1 / 60; } }
+    // 曲がり角ごとに端数も一歩を使う。舟の歩数で次の筋を出し、止まった時は先の筋も待たせる。
+    const lead = 66, wakes: Tell[] = [];
+    let end = 0;
+    const legs = ps.slice(1).map((q, i) => {
+      const p = ps[i], l = line(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x), Math.hypot(q.x - p.x, q.y - p.y), 24);
+      const begin = end, steps = Math.ceil(l.r * 60 / SPEED);
+      end += steps;
+      return { l, begin, steps };
+    });
+    let elapsed = 0;
+    const warn = () => {
+      const next = legs[wakes.length];
+      if (next && next.begin === elapsed) {
+        const t = g.tell(f, next.l, lead / 60, false, false, 'track');
+        t.stay = next.steps / 60;
+        wakes.push(t);
+      }
+      elapsed++;
+    };
+    pose(f, 'guard', 0.9); g.fx({ k: 'burrow', x: f.x, y: f.y });
+    f.hidden = true; f.immune = lead / 60;
+    for (let i = 0; i < lead; i++) { warn(); yield 1 / 60; }
+    f.hidden = false; f.immune = 0; f.x = ps[0].x; f.y = ps[0].y; g.fx({ k: 'burrow', x: f.x, y: f.y });
+    let since = 9, k = 0;
+    for (const [index, {l, steps}] of legs.entries()) {
+      const wake = wakes[index];
+      pose(f, 'run', 0.6); f.heading = l.dir;
+      for (let i = 0; i < steps; i++) {
+        warn();
+        const d = i * SPEED / 60;
+        f.x = wake.x = l.x + Math.cos(l.dir) * d; f.y = wake.y = l.y + Math.sin(l.dir) * d;
+        wake.r = l.r - d;
+        const s = circle(f.x, f.y, l.w);
+        g.smash(circle(f.x, f.y, 16));
+        if ((since += 1 / 60) > 0.5 && foeStrike(g, f, s, dmgOf(f), 'blunt', { push: 180 })) since = 0;
+        if (k++ % 9 === 0) g.foePatch('rot', f.x, f.y, 20, 2.4, dmgOf(f) * 0.25, f.id);
+        yield 1 / 60;
+      }
+      g.tells = g.tells.filter(t => t !== wake);
+    }
     { const p = g.zone.near(f.x, f.y, 10); f.x = p.x; f.y = p.y; } yield* charge(g, f, { wind: 0.85, dist: 420, speed: 500, rec: 0.02, dmg: 1.2, w: 24, heavy: true, trail: 'rot' });
     yield* spent(f, 2.6);
   },
   // 地の下を、根に沿って何度も掘り抜ける。筋は主人公のいた所を通り、最後に寝床の真ん中から突き出て、起き上がれなくなる。
   *broodmother(g, f) {
     const { homeX: x, homeY: y } = f; pose(f, 'rear', 0.7, 0.4); yield 0.6; f.hidden = true; f.immune = 6; g.fx({ k: 'burrow', x: f.x, y: f.y });
-    let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.after(0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'roots', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); fell(g, 'clutch', l); }); yield 0.72; }
-    const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, true, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
+    let a = g.rng.range(0, 6.283); for (let i = 0; i < 5; i++) { a += 1.1 + g.rng.range(0, 0.7); const h = g.hero, l = line(h.x - Math.cos(a) * 300, h.y - Math.sin(a) * 300, a, 600, 23); g.tell(f, l, 0.95, true, false, 'root'); g.foeAfter(f, 0.95, () => { if (f.state === 'dead') return; foeStrike(g, f, l, dmgOf(f) * 0.85, 'pierce', { push: 160 }); for (let d = 40; d < 600; d += 46) g.fx({ k: 'roots', x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d, r: 24 }); fell(g, 'clutch', l); }); yield 0.72; }
+    const p = g.zone.near(f.horde ? g.hero.x : x, f.horde ? g.hero.y : y, 12), s = circle(p.x, p.y, 128); g.tell(f, s, 1.15, false, false, 'root'); yield 1.15; f.x = p.x; f.y = p.y; f.hidden = false; f.immune = 0; pose(f, 'rear', 0.5, 0.05); foeStrike(g, f, s, dmgOf(f) * 1.4, 'pierce', { push: 260, heavy: true }); g.fx({ k: 'slam', x: p.x, y: p.y, r: 128 }); yield 0.5;
     yield* spent(f, 2.8);
   },
-  // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に消えるのは、当番の頭の火。
+  // 葦の灯が一つずつ吹き消される。次に消える灯は、先に爆ぜる印で分かる。最後に残る一本のそばで凌ぐ。
   *wickman(g, f) {
     const { homeX: x, homeY: y } = f, a0 = g.rng.range(0, 6.283), lit = f.horde ? [] : holds(g, 'rushlight'), at: { x: number; y: number }[] = lit.length > 1 ? [...lit] : [0, 1, 2, 3].map((i) => ({ x: x + Math.cos(a0 + i * 1.571) * 130, y: y + Math.sin(a0 + i * 1.571) * 130 }));
     let left = at; const list: (() => Beat)[] = Array.from({ length: at.length }, (_, i) => () => {

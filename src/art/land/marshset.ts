@@ -2,7 +2,7 @@
 // 水かさの増した土地で、杭と舟と葦で暮らした跡。黒く濡れた木・藻の緑・枯れ葦の色と、樹に掛けた布の褪せた白と青緑を、この土地の色にする。
 import { stilthouse } from './homes';
 import { MARSHSET as M } from '../../world/land/marshset';
-import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
+import { C, VoxelModel, hh, jit, pick, shade, mix, vn, col, grain, line, rope, disc, drape, sheaf, mound, floor, water, skull, rock, dry, cover, BOG, RED, SLIME, REED, PEAT, IRON, ROPE, BONE, BARK, GREY, quiet, type V3 } from './parts';
 
 const bog = grain(BOG, 'z'), bogX = grain(BOG, 'x'), bogY = grain(BOG, 'y'), reed = col(REED, 0.12), slime = col(SLIME), wet = col([0x2c2f24, 0x262a20, 0x32362a]);
 const RAG = [0xa8a898, 0x9a9c90, 0xb2b0a0], TEAL = [0x3e6a68, 0x355c5c, 0x4a7672], WAX = [0xc8bc94, 0xb8ac84, 0xd4caa4];
@@ -182,12 +182,50 @@ function sluice(): VoxelModel {
 }
 
 /** 塩釜：低い煉瓦の焚き口に据えた浅い鉄の釜。縁に塩が白く垂れ、板の上に塩の円錐が並ぶ。 */
-function saltpan(): VoxelModel {
+function saltpan(state: 'cool' | 'hot' | 'empty' = 'cool'): VoxelModel {
   const m = new VoxelModel(42, 32, 17), brick = (x: number, y: number, z: number): number => jit((x + y + (z >> 1) * 3) % 5 === 0 || z % 2 === 0 ? 0x4a3830 : pick([0x6a463a, 0x5c3c32, 0x744e40], (x + y) >> 2, z >> 1, 1), x, y, z, 0.08), salt = col([0xc4c6c0, 0xb4b6b0, 0xd2d4ce], 0.05);
   floor(m, 20, 18, 19, 13, col([0x3a332c, 0x2c2723, 0x9a9a92]), 12, 0.6);
   m.box(5, 4, 0, 30, 21, 6, (x, y, z) => (x > 13 && x < 22 && y > 15 && z < 5 ? (y > 19 ? 0 : z === 0 ? (hh(x, y, 0) < 0.4 ? C.emberHot : C.char[0]) : 0x0d0b0a) : x < 8 || x > 27 || y < 7 || y > 18 ? brick(x, y, z) : C.char[1]));
   for (let y = 2; y <= 23; y++) for (let x = 3; x <= 32; x++) for (let z = 7; z <= 10; z++) { const e = x < 5 || x > 30 || y < 4 || y > 21; if (z === 7 || e) m.put(x, y, z, e && (z === 10 || hh(x + y, 3, 0) < 0.4) ? salt(x, y, z) : col(IRON)(x, y, z)); else if (z === 8) m.put(x, y, z, hh(x >> 1, y >> 1, 0, 4) < 0.55 ? salt(x, y, z) : 0x8a9490); } for (let x = 4; x < 32; x++) for (let k = 0; k < hh(x, 5, 0) * 6; k++) m.put(x, 23, 9 - k, salt(x, 23, k));
+  if (state !== 'cool') {
+    // 杓子を置いたまま水位を下げる。塩の結晶の切れ目に鉄の地が覗く。
+    for (let x = 5; x <= 30; x++) for (let y = 4; y <= 21; y++) {
+      const crust = hh(x >> 1, y >> 1, 0, 4), rim = Math.min(x - 5, 30 - x, y - 4, 21 - y);
+      if (state === 'empty') m.put(x, y, 8, crust < 0.11 && rim > 1 ? 0x554b3f : jit(0xe2dcca, x, y, 3, 0.09));
+      else m.put(x, y, 9, rim < 1 && crust < 0.4 ? salt(x, y, 9) : jit(pick([0x275454, 0x326362, 0x426c65, 0x79a9a0], x >> 2, y, 8), x, y, 3, 0.06));
+    }
+    if (state === 'empty') m.box(15, 16, 0, 21, 19, 0, col(C.char));
+  }
   m.box(33, 5, 3, 41, 28, 3, grain(GREY, 'y')); for (const y of [7, 26]) m.box(35, y, 0, 39, y, 2, bog); for (const y of [9, 16, 23]) for (let z = 0; z < 8; z++) m.cyl(37, y, 4 + z, 4 + z, 3 - z * 0.36, salt); m.beam([9, 28, 1], [27, 26, 1], 1, grain(BARK, 'x')); m.beam([8, 30, 1], [22, 30, 1], 1, grain(BARK, 'x', 3)); line(m, [[12, 26, 1], [16, 12, 13]], 0.5, bog); m.box(15, 11, 9, 18, 14, 10, 0x5c4b3a); return m;
+}
+
+// 落とし栓を抜くための長い梃子。支点で受け、短い側に鎖を掛ける。
+function valve(open: boolean) {
+  const m = new VoxelModel(36, 31, 26), iron = col(IRON), salt = col([0xc4c6c0, 0xd2d4ce, 0xb4ada1]);
+  floor(m, 17, 15, 15, 13, wet, 56, 0.55);
+  for (const x of [5, 28]) m.box(x - 2, 4, 0, x + 2, 25, 2, bogY);
+  m.box(1, 7, 3, 34, 22, 4, bogX);
+  for (const y of [6, 22]) m.box(2, y, 5, 34, y + 1, 7, bogX);
+  m.box(7, 8, 5, 30, 21, 5, open ? salt : col([0x294744, 0x254747, 0x42695e]));
+  m.cyl(9, 15, 6, 7, 6, iron);
+  m.cyl(9, 15, 7, 7, 4.4, open ? 0x14110e : 0x2b4945);
+  for (const y of [12, 18]) {
+    m.box(15, y - 1, 5, 17, y + 1, 16, bog);
+    m.beam([23, y, 6], [16, y, 14], 1.1, bog);
+  }
+  m.box(15, 9, 13, 17, 20, 15, iron);
+  m.put(16, 21, 14, 0xbd8b4b);
+  const end = open ? 6 : 23, top = open ? 18 : 10;
+  m.beam([6, 15, top], [32, 15, end], 1.5, bogX);
+  m.beam([27, 15, open ? 8 : 21], [33, 15, end], 1.6, col([0xca8443, 0xb35a2d]));
+  m.cyl(9, 15, top - 4, top - 2, 3.8, bog);
+  m.cyl(9, 15, top - 2, top - 1, 4.1, iron);
+  for (let i = 0; i < 3; i++) rope(m, [8 + i, 13, top - 3], [9, 15, top + 2], 0, col(ROPE));
+  for (let x = 5; x < 34; x++) {
+    const t = Math.round(hh(x, 12, 2) * 9);
+    if (t < 6) m.box(x, 24, 2 + t, x, 24, 7, salt);
+  }
+  return m;
 }
 
 /** 穴の石：傾いた立石の穴に布と縄を通し、骨と歯を下げる。前の窪みに、水と小さな銭。 */
@@ -200,11 +238,29 @@ function holestone(): VoxelModel {
 }
 
 /** 罠師の仕掛け：若木をたわめた撥ね罠に、獣が吊られたまま。根もとに歯の付いた鉄の罠と、剥いだ皮の枠。 */
-function snare(): VoxelModel {
+function snare(state: 'yard' | 'set' | 'cut' | 'sprung' = 'yard'): VoxelModel {
   const m = new VoxelModel(38, 24, 36), b = col([0x4a4032, 0x40372b, 0x544a3a]);
   floor(m, 18, 13, 16, 9, wet, 14, 0.4); line(m, [[4, 10, 0], [4, 10, 12], [6, 10, 22], [11, 10, 30], [18, 10, 32], [23, 10, 29]], 0.9, b); for (const [x, z, dx] of [[5, 18, -4], [9, 28, -4], [15, 32, 2]] as const) m.beam([x, 10, z], [x + dx, 9, z + 4], 0.5, b);
   rope(m, [23, 10, 29], [23, 10, 21]); m.ell(23, 10, 15, 1.8, 1.8, 4, col([0x6a5640, 0x5c4a36])); m.ell(23, 11, 9.6, 1.4, 2, 1.6, 0x6a5640); m.put(23, 13, 9, 0x2a1a14); m.put(22, 10, 7, 0x6a5640); m.put(24, 10, 7, 0x6a5640); for (const k of [-1, 1]) { m.beam([23 + k, 10, 18], [23, 10, 22], 0.5, 0x5c4a36); m.beam([23 + k, 10, 12], [23 + k * 3, 11, 9], 0.5, 0x5c4a36); } m.put(23, 12, 13, 0x5a201a); m.put(23, 12, 14, 0x5a201a);
-  pile(m, 28, 10, 5, 0.8); for (let a = 0; a < 20; a++) { const t = a * 0.314; m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, a % 2 ? 1 : 3, IRON[a % 3]); m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, 1, IRON[1]); } m.box(15, 17, 1, 17, 19, 1, IRON[2]); m.beam([21, 18, 1], [27, 18, 0], 0.5, col(IRON));
+  pile(m, 28, 10, 5, 0.8);
+  if (state === 'set' || state === 'yard') {
+    // 獲物を吊った古い木の前にもう一つ輪がある。こちらだけがまだ掛かる。
+    if (state === 'set') {
+      m.beam([4, 11, 7], [28, 11, 6], 0.7, 0xd2c496);
+      m.beam([6, 11, 7], [13, 14, 1], 0.5, 0x928472);
+    }
+    for (let a = 0; a < 20; a++) { const t = a * 0.314; m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, a % 2 ? 1 : 3, IRON[a % 3]); m.put(16 + Math.cos(t) * 5, 18 + Math.sin(t) * 4, 1, IRON[1]); } m.box(15, 17, 1, 17, 19, 1, IRON[2]);
+    m.beam([21, 18, 1], [27, 18, 0], 0.5, col(IRON));
+  } else if (state === 'cut') {
+    m.beam([4, 11, 6], [7, 12, 1], 0.54, 0xc4baa9);
+    m.beam([28, 10, 5], [26, 15, 0], 0.58, 0x968f7a);
+    m.box(26, 9, 5, 30, 12, 6, col(RED));
+  } else {
+    // ワイヤーが切れずに跳ね上がった。木の股に輪が残り、餌の足元が濡れる。
+    rope(m, [8, 10, 26], [14, 13, 22], 1);
+    disc(m, [14, 14, 18], 4.2, [0, 1, 0], (_x, _y, r) => r > 0.71 ? 0xb4ac93 : 0);
+    floor(m, 17, 15, 10, 5, col([0x3e1919, 0x502421]), 14, 0.72);
+  }
   // 皮を張った枠
   for (const [a, c] of [[[31, 4, 0], [31, 4, 19]], [[37, 14, 0], [37, 14, 19]], [[31, 4, 18], [37, 14, 18]], [[31, 4, 5], [37, 14, 5]]] as [V3, V3][]) m.beam(a, c, 0.6, b); for (let i = 1; i < 10; i++) for (let z = 7; z < 17; z++) if (Math.hypot((i - 5) / 4, (z - 12) / 5) < 1) m.put(31 + i * 0.6, 4 + i, z, jit(Math.abs(i - 5) < 1 ? 0x5a4030 : 0x7a5c42, i, z, 0, 0.08)); return m;
 }
@@ -224,6 +280,54 @@ function waxstump(): VoxelModel {
   for (let z = 0; z < 9; z++) for (let y = 0; y < 28; y++) for (let x = 0; x < 28; x++) { const a = Math.atan2(y - c, x - c), d = Math.hypot(x - c, y - c), r = 6.4 + Math.sin(a * 5) * 0.7 + Math.max(0, 3 - z) * 1.1; const run = z > 7 - hh(Math.round(a * 5), 0, 0, 7) * 10; if (d < r) m.put(x, y, z, z === 8 || (d > r - 1.2 && run) ? wax(x, y, z) : jit(shade(BARK[Math.abs(Math.round(a * 5)) % 4], 1.15), x, y, z, 0.08)); else if (run && d < r + 0.9) m.put(x, y, z, wax(x, y, z)); }
   for (let i = 0; i < 24; i++) { const a = i * 2.4, r = Math.sqrt(i) * 1.18, x = Math.round(c + Math.cos(a) * r), y = Math.round(c + Math.sin(a) * r), h = 2 + Math.round(hh(i, 0, 0, 8) * 6) - (i > 16 ? 1 : 0); m.box(x, y, 9, x, y, 9 + h, wax); if (h > 4) m.put(x + 1, y, 9, wax(x, y, 0)); m.put(x, y, 10 + h, i % 5 === 0 ? C.emberHot : 0x1c1814); }
   for (const [x, y, h] of [[4, 18, 3], [22, 20, 2], [21, 6, 4]] as const) { m.box(x, y, 0, x, y, h, wax); m.put(x, y, h + 1, 0x1c1814); m.cyl(x, y, 0, 0, 1.6, wax); } return m;
+}
+
+// 蝋引き職人の台。吊り具から降ろせない束が、火にあぶると槽へ抜け落ちる。
+function waxChain(free: boolean) {
+  const m = new VoxelModel(34, 27, 33), wax = col(WAX, 0.05);
+  const bronze = col([0x956033, 0xb1874f, 0x765139]), iron = col([0x363236, 0x615342, 0x53473c]);
+  floor(m, 16, 13, 15, 10, wet, 36, 0.5);
+  for (const x of [4, 29]) {
+    m.box(x - 1, 8, 0, x + 1, 12, 26, bog);
+    m.box(x - 2, 7, 2, x + 2, 12, 4, iron);
+    m.beam([x, 18, 1], [x, 12, 12], 1.2, bog);
+    m.beam([x, 11, 14], [x < 10 ? 11 : 22, 10, 23], 1, bog);
+  }
+  m.box(1, 9, 23, 32, 11, 26, bogX);
+  for (const x of [4, 16, 29]) {
+    m.box(x - 1, 8, 22, x + 1, 12, 27, iron);
+    m.put(x, 13, 25, 0xbe9151);
+  }
+  // 槽の銅縁と、こびりついた蝋。
+  for (let z = 1; z < 9; z++) m.cyl(16, 14, z, z, 7 + z * 0.42, z === 8 ? bronze : iron);
+  m.cyl(16, 14, 8, 8, 8.9, free ? col([0xa58255, 0xcda971, 0xd5bb89]) : wax);
+  for (let i = 0; i < 4; i++) {
+    const z = 21 - i * 4;
+    if (free && i > 0) {
+      const x = 11 + i * 2, y = 19 - i * 2;
+      m.box(x - 2, y, 9, x + 2, y + 2, 9, iron);
+      m.box(x - 1, y + 1, 9, x + 1, y + 1, 9, wax);
+      continue;
+    }
+    for (let j = 0; j < 20; j++) {
+      const a = j * Math.PI / 10, dx = Math.round(1.7 * Math.cos(a));
+      m.put(16 + (i % 2 ? 0 : dx), 12 + (i % 2 ? dx : 0), z + Math.round(Math.sin(a) * 2.55), j < 8 ? 0x968574 : 0x2f2b2a);
+    }
+  }
+  if (!free) {
+    for (let x = 10; x <= 22; x++) {
+      const top = 13 + Math.floor(hh(x, 0, 1) * 5);
+      m.box(x, 11, 9, x, 15, top, wax);
+      m.box(x, 16, 9, x, 16, top - 2, wax);
+    }
+    m.box(15, 17, 11, 18, 17, 14, bronze);
+    m.box(16, 18, 12, 16, 18, 13, 0x201a14);
+  }
+  for (const x of [7, 10, 14, 15, 17, 23]) {
+    const y = 14 + Math.round(Math.sqrt(102 - (x - 16) ** 2));
+    m.box(x, y, 2 + Math.round(hh(x, y, 1) * 5), x, y, 8, wax);
+  }
+  return m;
 }
 
 /** 根に絡まれた柱：沈んだ堂の円柱を、上から下りた根が締め上げて傾けている。 */
@@ -252,7 +356,155 @@ function saltcasks(): VoxelModel {
   for (let k = 0; k < 6; k++) { m.put(28 + (k & 1), 12 + (k > 1 ? 1 : 0), 12 - k, 0x2a211a); m.put(30, 12 + (k > 2 ? 1 : 0), 12 - k, 0x33281f); } return m;
 }
 
+// 鰻番の筌。流れに横腹を見せる編み籠と、内側にだけ開く返し口。
+// 手前は綱を掛ける口。揚げた後には水が溜まり、ひっくり返すと口の縛りを解いた跡が残る。
+function creel(state: 'tow' | 'beached' | 'drained') {
+  const m = new VoxelModel(26, 43, 19), x = 12, z = 7;
+  const rim = col([0xb9a46a, 0xb4935a, 0x907548]), reed = col([0x6b4e2a, 0x815e34, 0x9b7946]);
+  const dry = state === 'drained';
+  if (state !== 'tow') floor(m, x, 22, 12, 19, water, 4, dry ? 0.5 : 0.9);
+  for (let i = 0; i < 30; i++) {
+    const y = i + 4, k = i < 4 ? i * 1.08 + 3.2 : 7.68 - 0.005 * (i - 13) ** 2;
+    const hoop = i % 7 === 0 || i === 29;
+    for (let j = 0; j < 48; j++) {
+      if (dry && j >= 8 && j <= 14 && i > 20) continue;
+      const a = j * Math.PI / 24, r = k + ((i + (j >> 1)) % 2 ? 0.24 : -0.17);
+      const u = x + r * Math.cos(a), v = z + 0.86 * r * Math.sin(a);
+      if (hoop || j % 4 === 0 || i % 2) {
+        const c = hoop ? rim : v < 4 ? bog : reed;
+        m.put(u, y, v, c(j, i, Math.round(v)));
+      }
+    }
+    if (!dry && i > 3 && i < 25) {
+      const t = i * 0.47;
+      m.ell(x + Math.sin(t) * 4, y, 7 - 2.4 * Math.cos(t), 2.12, 1.38, 2, slime);
+      m.ell(10 - Math.sin(t) * 2.5, y, 6, 2.5, 1, 1.6, wet);
+    }
+  }
+  if (!dry) {
+    for (const u of [-1, 1]) rope(m, [x + u * 5, 32, z], [x, 40, z], 1);
+    m.ell(x, 39, z, 2, 1.6, 2, col(RED));
+    for (let i = 0; i < 18; i++) {
+      const a = i * Math.PI / 9;
+      m.beam([x + 5.5 * Math.cos(a), 33, z + 4.8 * Math.sin(a)], [x + 2 * Math.cos(a), 27, z + 2 * Math.sin(a)], 0.55, reed);
+    }
+    if (state === 'beached') {
+      // 引き上げるまで結び目の下に隠れていた包み。
+      m.ell(x, 24, 14, 3.7, 4.3, 2, col(RAG));
+      m.box(8, 23, 14, 16, 24, 16, bog);
+      m.box(12, 20, 14, 12, 28, 17, rim);
+    }
+  } else {
+    rope(m, [18, 31, z], [23, 38, 1], 1);
+    m.ell(19, 39, 1, 3.2, 1.42, 1, col(RED));
+    m.beam([6, 32, z], [2, 33, 0], 0.73, rim);
+  }
+  return m;
+}
+
+/** 水門の番小屋。窓は堤を向き、戸に絡めた鎖は窓の内側まで入っている。 */
+function lockhouse(): VoxelModel {
+  const m = new VoxelModel(42, 31, 34), iron = col(IRON), sill = dry(GREY);
+  const pine = grain([0x7b5e42, 0x674f39, 0x726044], 'z'), mark = col(RAG), tar = col([0x161a16, 0x201b16]);
+  // 粉を吹いた石の下は一度水をかぶった。手前の通い板は一枚だけ沈んでいる。
+  floor(m, 17, 13, 17, 12, wet, 348);
+  m.box(4, 4, 0, 28, 20, 6, (x, y, z) => z < 4 + hh(x, y, 19) * 3 ? slime(x, y, z) : sill(x, y, z));
+  for (let i = 0; i < 3; i++) m.box(6, 21 + 2 * i, 0, 14, 22 + 2 * i, 5 - 2 * i, bogX);
+  for (let x = 16; x <= 29; x += 3) m.box(x, 22, 0, x + 1, 27, x === 22 ? 0 : 2, bogY);
+  for (const x of [4, 28]) for (const y of [4, 20]) pile(m, x, y, y === 4 ? 28 : 21, 1.6);
+  m.box(5, 5, 7, 27, 19, 19, tar);
+  for (let y = 4; y <= 20; y++) {
+    const h = 26 - Math.floor((y - 4) * 0.44);
+    m.box(4, y, 7, 28, y, h, (x, y, z) => y === 20 && x % 3 === 1 ? bog(x, y, z) : pine(x, y, z));
+    for (const x of [4, 28]) m.put(x, y, 10, mark(x, y, 10));
+  }
+  for (const z of [7, 18]) m.box(3, 20, z, 29, 21, z + 1, z === 7 ? slime : bogX);
+  m.box(7, 20, 7, 13, 21, 17, bog);
+  m.box(16, 20, 10, 25, 21, 16, tar);
+  for (const x of [18, 20, 23]) m.box(x, 22, 10, x, 22, 16, iron);
+  m.box(15, 21, 9, 26, 25, 9, bogX);
+  m.box(15, 21, 16, 26, 24, 17, bogX);
+  m.beam([6, 22, 9], [15, 22, 13], 0.82, bogX);
+  rope(m, [5, 23, 15], [19, 23, 13], 1.73, iron);
+  m.box(11, 23, 10, 13, 24, 12, 0x9e7543); m.put(12, 24, 11, 0x201d16);
+  // 覆いは斜めに重ねた割板。下を通る細い樋から水位標へ落ちる。
+  for (let x = 1; x <= 31; x++) {
+    const stop = x > 26 ? 22 + (x % 3) : 25 + (x % 2);
+    for (let y = 1; y < stop; y++) {
+      const z = 30 - Math.floor(y * 0.44);
+      m.put(x, y, z - 1, bogY(x, y, z));
+      m.put(x, y, z, x % 4 ? bogY(x >> 1, y, z) : y % 5 ? slime(x, y, z) : pine(x, y, z));
+    }
+  }
+  for (const y of [3, 14]) m.box(2, y, 31 - Math.floor(y * 0.44), 30, y + 1, 31 - Math.floor(y * 0.44), bogX);
+  m.box(2, 25, 18, 34, 26, 18, bogX);
+  m.box(30, 23, 0, 31, 25, 18, bog);
+  for (const [x, y] of [[34, 9], [38, 18]]) pile(m, x, y, 13, 1.4);
+  m.box(32, 16, 0, 35, 17, 30, bog);
+  for (let z = 4; z <= 28; z += 2) m.box(32, 18, z, z % 6 ? 33 : 35, 18, z, z === 10 ? col(RED) : mark);
+  m.box(31, 15, 30, 36, 18, 31, bogX);
+  rope(m, [34, 9, 11], [38, 18, 11], 3);
+  return m;
+}
+
+// 引き上げた舟を店に。濡れた品は縁に干し、弓と杖だけを舟底から上げている。
+function skiff(): VoxelModel {
+  const m = new VoxelModel(50, 28, 31);
+  const gunwale = grain(GREY, 'x'), cord = col(ROPE), tips = col(IRON), leather = col(BARK);
+  for (const x of [11, 22, 35]) {
+    m.box(x - 1, 4, 0, x + 1, 25, 2, bogY);
+    m.beam([x, 6, 2], [x, 13, 7], 1.43, bog);
+    m.beam([x, 23, 2], [x, 16, 7], 1.43, bog);
+  }
+  for (let x = 2; x <= 47; x++) {
+    const curve = ((x - 24.5) / 23) ** 2;
+    const width = Math.round(8.12 * (1 - curve)) + 1, rise = Math.round(5 * curve);
+    m.box(x, 14 - width, 4 + rise, x, 14 + width, 5 + rise, bogX);
+    for (const side of [-1, 1]) {
+      const y = 14 + side * width;
+      m.box(x, y, 4 + rise, x, y, 10 + rise, wet);
+      m.box(x, y + side, 8 + rise, x, y + side, 10 + rise, bogX);
+      m.put(x, y + side, 11 + rise, gunwale(x, y, 11 + rise));
+    }
+    if (x === 14 || x === 34) m.box(x - 1, 14 - width, 9, x + 1, 14 + width, 10, gunwale);
+  }
+  // 舷側に濡れた革を掛け、洗い終わった物だけを空いた枝へ。
+  for (let x = 17; x <= 26; x++) {
+    const y = x % 4 === 1 ? 25 : 24;
+    m.box(x, y, 5 + x % 3, x, y, 12, leather);
+    m.box(x, 18 + x % 2, 11, x, y, 12, leather);
+  }
+  for (const x of [11, 37]) {
+    m.box(x, 10, 6, x + 1, 11, 25, bog);
+    m.box(x - 1, 9, 20, x + 2, 12, 21, cord);
+  }
+  rope(m, [11, 10, 24], [37, 10, 23], 2.7, cord);
+  for (let x = 25; x < 36; x++) {
+    const z = 21.6 + (x - 25) * 0.1;
+    m.box(x, 10, z - 4 - x % 2, x, 11, z, col(x % 4 === 2 ? RAG : TEAL));
+  }
+  // 一張りは張った状態で、もう一張りは弦を外して並べる。
+  for (const x of [14, 18]) {
+    line(m, [[x, 13, 10], [x + 2, 14, 13], [x + 3, 14, 18], [x + 2, 14, 23], [x, 13, 26]], 0.68, reed);
+    if (x === 14) m.beam([x, 13, 10], [x, 13, 26], 0.48, col(RAG));
+    m.box(x + 3, 14, 17, x + 3, 14, 19, leather);
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = 29 + i * 3, h = 27 - i % 2 * 3;
+    m.beam([x + 6, 16, 7], [x - 6, 9, h], 0.74, bog);
+    m.beam([x - 6, 9, h], [x - 7, 8, h + 2], 0.78, i ? tips : col(BONE));
+  }
+  m.box(4, 15, 0, 6, 17, 16, bog);
+  for (const y of [13, 15, 17]) rope(m, [5, y, 12], [11, 10, 17], 2, cord);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [M.lockhouse]: lockhouse, [M.skiff]: skiff,
+  [M.creel]: () => creel('tow'), [M.beached]: () => creel('beached'), [M.drained]: () => creel('drained'),
+  [M.brine]: () => saltpan('hot'), [M.dry]: () => saltpan('empty'), [M.valve]: () => valve(false), [M.sluiced]: () => valve(true),
+  [M.waxChain]: () => waxChain(false), [M.melted]: () => waxChain(true),
+  [M.wire]: () => snare('set'), [M.cutSnare]: () => snare('cut'), [M.sprung]: () => snare('sprung'),
   [M.boathouse]: boathouse, [M.eelpots]: eelpots, [M.reeds]: reeds, [M.duckboard]: duckboard, [M.sunkboat]: sunkboat, [M.signpost]: signpost, [M.ragtree]: ragtree, [M.kiln]: kiln, [M.mushlog]: mushlog, [M.bogstakes]: bogstakes,
   [M.nets]: nets, [M.stiltroot]: stiltroot, [M.peat]: peat, [M.lamppole]: lamppole, [M.sluice]: sluice, [M.saltpan]: saltpan, [M.holestone]: holestone, [M.snare]: snare, [M.keelup]: keelup, [M.waxstump]: waxstump,
   [M.rootpillar]: rootpillar, [M.boatcoffin]: boatcoffin, [M.saltcasks]: saltcasks, [M.stilthouse]: () => stilthouse(0), [M.stilthouse2]: () => stilthouse(1),

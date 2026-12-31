@@ -79,8 +79,8 @@ function threshing(): VoxelModel {
 }
 
 /** 蜜蜂の籠：板屋根の下の棚に、藁を巻いて編んだ籠が三つ。一つは落ちて割れ、黒い巣が見える。 */
-function skeps(): VoxelModel {
-  const m = new VoxelModel(32, 18, 21);
+function skeps(trim?: 'wax' | 'thorns' | 'straw'): VoxelModel {
+  const m = new VoxelModel(32, trim ? 22 : 18, trim ? 34 : 21);
   const skep = (cx: number, cy: number, z0: number): void => { for (let z = 0; z < 8; z++) { const r = z < 5 ? 3.4 : 3.4 * Math.sqrt(1 - ((z - 4) / 4.4) ** 2); m.cyl(cx, cy, z0 + z, z0 + z, r, (x, y) => jit(shade(pick(STRAW_NEW, Math.round(Math.atan2(y - cy, x - cx) * 3), z, 0), z & 1 ? 0.68 : 0.98), x, y, z, 0.05)); } m.put(cx, cy + 3, z0 + 1, 0x18120c); m.put(cx + 1, cy + 3, z0 + 1, 0x18120c); m.put(cx, cy, z0 + 8, STRAW[3]); };
   for (const x of [1, 30]) { m.box(x, 2, 0, x, 2, 18, dark); m.box(x, 12, 0, x, 12, 14, dark); m.beam([x, 2, 5], [x, 12, 5], 0.5, dark); }
   m.box(0, 3, 5, 31, 11, 5, grain(GREY, 'x')); m.box(15, 3, 0, 16, 4, 4, dark); m.box(15, 10, 0, 16, 11, 4, dark);
@@ -90,6 +90,40 @@ function skeps(): VoxelModel {
   m.beam([25, 4, 17], [30, 12, 6], 0.5, grey);
   // 落ちて割れた籠
   for (let z = 0; z < 6; z++) for (let y = 9; y < 18; y++) for (let x = 19; x < 29; x++) { const d = Math.hypot(x - 24, (y - 13.5), (z - 1) * 1.1); if (d < 4.3 && d > 2.8 && !(x > 24 && z > 2)) m.put(x, y, z, jit(shade(pick(STRAW, x, y, 0), (x & 1) ? 0.7 : 1), x, y, z, 0.06)); }
+  if (trim === 'wax') {
+    // 巣板が張り出し、軒から蜜が垂れている。
+    for (const x of [4, 12, 19]) {
+      const len = x === 12 ? 9 : 5;
+      for (let i = 0; i <= len; i++) for (let j = -3; j < 4; j++) {
+        if (i * i + j * j * 3 > len * len) continue;
+        const c = (j - Math.floor(i / 2)) % 3 === 0 && i % 2 === 0 ? 0x834616 : 0xeeb949;
+        m.put(x + j, 14 + (i >> 2), 14 - i, jit(c, j, x, i, 0.085));
+      }
+      m.box(x, 16, 13 - len, x, 16, 15 - len, 0xffce65);
+    }
+  } else if (trim === 'thorns') {
+    // 取り払おうとした者を刺した針を、軒に集めてある。
+    for (let i = 0; i < 8; i++) {
+      const x = 2 + 3 * i, h = 25 + (i % 2) * 7;
+      const u = x + Math.round((i - 3) * 0.6);
+      m.beam([x, 11, 14], [u, 17, h - 2], 0.99, 0x95867a);
+      m.beam([u, 16, h - 5], [u, 17, h], 0.67, 0xe9e1ce);
+      m.box(x, 12, 16, x, 16, 17, iron);
+    }
+    m.box(0, 14, 17, 24, 14, 18, dark);
+    for (let x = 0; x <= 24; x++) m.put(x, 15, 18 + x % 2, 0xc7ae81);
+  } else if (trim === 'straw') {
+    for (const x of [6, 19]) {
+      for (let i = 0; i < 21; i++) {
+        const u = x + hh(i, 2, x) * 12 - 6, tone = i % 3 === 0 ? 0xc6a760 : i % 3 === 1 ? 0x95723c : 0xffdf97;
+        m.beam([x, 15, 15], [u, 14 + i % 5, 23 + 9 * hh(i, x, 0)], 0.67, tone);
+        m.beam([x, 15, 15], [u, 15 + i % 6, 3 + hh(i, x, 0) * 4], 0.75, tone);
+      }
+      m.box(x - 2, 12, 13, x + 2, 18, 16, dark);
+      m.box(x - 2, 17, 15, x + 3, 19, 15, 0x822517);
+      m.box(x - 1, 17, 10, x, 19, 15, 0xac3828);
+    }
+  }
   m.box(22, 13, 0, 25, 14, 3, (x, _y, z) => ((x + z) % 2 ? 0x2a1c10 : 0x4a3218)); floor(m, 24, 14, 6, 3, col([0x3a2814, 0x4a3418]), 3, 0.5);
   return m;
 }
@@ -329,7 +363,163 @@ function skullcrates(): VoxelModel {
   for (const [x, y, c] of [[5, 18, RED[2]], [10, 20, BLUE[2]]] as const) { m.ell(x, y, 2, 2.4, 2.4, 2.4, iron); m.box(x - 1, y + 2, 1, x + 1, y + 2, 2, 0x14130f); m.box(x, y + 3, 1, x + 1, y + 3, 3, c); } skull(m, 14, 22, 0, true); skull(m, 34, 6, 0, true); return m;
 }
 
+// 残すと決めた巣箱の両隣。焦げた脚と、燃え尽きて板から崩れ落ちた籠。
+function burntHives(): VoxelModel {
+  const m = new VoxelModel(32, 22, 34);
+  const char = col(C.char);
+  for (const x of [1, 30]) {
+    m.box(x, 4, 0, x, 5, x === 1 ? 12 : 7, char);
+    m.beam([x, 5, 5], [x, 11, 1], 0.79, char);
+  }
+  for (let i = 0; i < 7; i++) m.beam([2, 5 + i, 4], [30 - i * 2, 8 + i, 1], 0.85, char);
+  for (const x of [8, 19]) {
+    m.ell(x, 12, 3, 5, 4, 3.4, (x, y, z) => hh(x, y, z) < 0.1 ? 0xd64e12 : char(x, y, z));
+    m.ell(x, 12, 6, 3, 3, 2.7, (x, y, z) => (x + y + z) % 6 ? 0x3e3027 : 0xe58129);
+  }
+  m.beam([1, 6, 11], [16, 4, 1], 1.22, char);
+  m.light(14, 12, 8, 7);
+  return m;
+}
+
+/** 戸板に横木を渡す大工の作業馬。外して来た古い扉に、内側から抜いた釘と三本の刻みが残る。 */
+function joiner(): VoxelModel {
+  const m = new VoxelModel(46, 32, 32), oak = grain(WOOD, 'x'), face = grain(GREY, 'z');
+  // 雨に当たって灰色になった扉を裏に立てる。閂の受けを縦桟に通す。
+  for (let i = 0; i < 5; i++) for (let z = 0; z < 30 - (i === 3 ? 4 : i === 0 ? 1 : 0); z++) {
+    const x = 2 + i * 4, y = 8 - Math.floor(z / 7);
+    m.box(x, y - 2, z, x + 3, y, z, i % 2 ? face : wood);
+    m.put(x, y, z, 0x342c21);
+  }
+  for (const [y, z] of [[9, 5], [6, 22]] as const) {
+    m.box(1, y, z, 22, y + 1, z + 2, oak);
+    for (const x of [4, 10, 18]) m.put(x, y + 2, z + 1, 0x34251d);
+  }
+  for (const x of [4, 16]) m.box(x, 7, 13, x + 1, 10, 17, iron);
+  m.box(3, 8, 14, 19, 9, 16, 0);
+  for (const x of [10, 12, 14]) m.box(x, 5, 25, x, 6, 28, col(CREAM));
+  // 作業馬の上で二枚だけ横木が付いたところ。手前には釘を打ち損じた痕。
+  for (const x of [12, 35]) {
+    for (const y of [11, 27]) m.beam([x, y, 0], [x, 19, 14], 1.45, dark);
+    m.box(x - 1, 12, 6, x + 1, 26, 6, oak);
+    m.box(x - 1, 9, 12, x + 1, 28, 14, wood);
+  }
+  for (let y = 11; y < 26; y += 4) m.box(y % 3 + 4, y, 15, 40 - y % 3, y + 3, 16, y % 3 === 0 ? grey : oak);
+  for (const x of [11, 32]) {
+    m.box(x, 9, 17, x + 3, 26, 18, face);
+    for (const y of [13, 17, 21]) m.put(x + 1, y, 19, 0x261f1b);
+  }
+  m.box(13, 24, 19, 13, 24, 22, iron);
+  m.beam([13, 24, 22], [15, 25, 23], 0.7, iron);
+  m.beam([18, 14, 17], [27, 23, 17], 0.82, 0x95714b);
+  m.beam([24, 26, 18], [30, 20, 18], 1.37, iron);
+  for (const y of [5, 8, 12]) m.box(24, y, 0, 44, y + 2, 1, grey);
+  for (let i = 0; i < 27; i++) {
+    const x = 6 + i * 19 % 37, y = Math.floor(24 + hh(i, 1, 0, 27) * 7);
+    m.box(x, y, 0, x + i % 3, y, 0, i % 5 ? 0x998059 : 0x6c3e25);
+  }
+  return m;
+}
+
+/** 砦の板牢。左の戸は手前に開き切り、錠は外され、敷居の外まで鎖を引いた跡。 */
+function cell(): VoxelModel {
+  const m = new VoxelModel(36, 35, 29);
+  const oak = grain(DARK, 'y'), end = grain(WOOD, 'x');
+  // 奥の板にだけ日を刻んだ。手前の二枚はむしり取られている。
+  for (let x = 4; x < 32; x += 3) {
+    m.box(x, 3, 1, x + 2, 4, 21 + (x % 4 === 1 ? 1 : 0), x % 2 ? wood : dark);
+    m.box(x, 5, 2, x, 5, 20, dark);
+  }
+  for (const z of [2, 19]) m.box(4, 5, z, 31, 6, z + 2, grey);
+  for (const x of [10, 12, 14, 16, 22, 24]) m.box(x, 6, 10 + x % 3, x, 6, 14, col(PALE));
+  m.beam([9, 6, 10], [17, 6, 14], 0.58, col(PALE));
+  for (const x of [5, 30]) {
+    for (const y of [3, 20]) {
+      m.box(x - 1, y - 1, 0, x + 1, y + 1, 25, wood);
+      for (const z of [0, 3, 20, 23]) m.box(x - 2, y - 1, z, x + 2, y + 1, z, iron);
+    }
+    for (const z of [1, 17, 22]) m.box(x - 1, 2, z, x + 1, 21, z + 1, oak);
+    for (let y = 8; y < 19; y += 3) m.box(x, y, 0, x, y, 23, iron);
+  }
+  for (const x of [24, 27]) m.box(x, 19, 1, x, 20, 22, iron);
+  for (const z of [3, 14]) m.box(22, 19, z, 31, 21, z + 1, grey);
+  m.box(21, 20, 2, 22, 21, 22, iron);
+  m.box(3, 19, 22, 32, 21, 24, end);
+  // 墨の付いた囚人札と、外した南京錠。
+  m.box(28, 22, 15, 31, 22, 19, col(CREAM));
+  m.box(29, 23, 16, 29, 23, 18, dark);
+  m.box(21, 22, 10, 23, 23, 11, iron);
+  m.box(21, 22, 6, 22, 23, 8, col(RUST));
+  m.box(21, 22, 8, 21, 22, 10, iron);
+  // 蝶番から地面を擦った戸の角へ。鉄の棒の隙間から横の杭が見える。
+  for (const z of [2, 9, 19]) m.beam([5, 21, z + 1], [1, 33, z], 1.13, oak);
+  for (let i = 0; i <= 4; i++) {
+    const x = 5 - i, y = 21 + 3 * i;
+    m.box(x, y, i === 4 ? 0 : 2, x, y, 21 - (i >> 2), iron);
+  }
+  for (let x = 4; x <= 30; x += 4) m.box(x, 2, 0, x + 3, 19, 0, oak);
+  for (let i = 0; i < 19; i++) {
+    const x = 8 + i * 3 % 19, y = 7 + i * 7 % 12;
+    m.box(x, y, 1, x + 2, y, 1, strawOn);
+  }
+  for (let y = 10; y < 30; y++) {
+    const x = 21 - Math.round((y - 10) * 0.35);
+    m.put(x, y, y < 19 ? 2 : 0, y % 3 ? 0x544232 : 0x997b59);
+  }
+  m.box(3, 3, 23, 31, 5, 24, grey);
+  for (const x of [3, 25, 28]) m.box(x, 1, 25, x + 2, 22, 26, oak);
+  return m;
+}
+
+// 庇に転用した古い青旗。鎖帷子には売り札、槍は石突きを土に突き立てている。
+function spoils(): VoxelModel {
+  const m = new VoxelModel(39, 25, 33);
+  const board = grain(WOOD, 'x'), tarp = col(BLUE), hide = col(BARK);
+  for (const x of [5, 30]) {
+    m.box(x, 4, 0, x + 1, 6, 27, wood);
+    for (const y of [11, 18]) m.box(x, y, 0, x + 1, y + 1, 8, dark);
+    m.box(x - 1, 4, 6, x + 2, 18, 7, dark);
+    m.beam([x, 5, 17], [x, 15, 23], 0.73, wood);
+    m.beam([x, 5, 26], [x, 17, 23], 1.03, dark);
+  }
+  m.box(1, 5, 25, 34, 6, 26, board);
+  for (let x = 1; x <= 33; x++) {
+    if (x > 24 && x < 28) continue;
+    for (let y = 4; y <= 17 + x % 2; y++) {
+      const z = 27 - (y - 4) * 0.24 - Math.sin((x - 4) * 0.12) * 2.2;
+      m.put(x, y, z, x === 14 || x === 18 || y === 14 ? 0xafa581 : tarp(x, y, z));
+    }
+    const z = 24 - Math.sin((x - 4) * 0.12) * 2.2;
+    m.box(x, 17, z - 1 - x % 3, x, 17, z, x < 12 || x > 20 ? tarp : col(CREAM));
+  }
+  m.box(3, 9, 8, 33, 19, 9, board);
+  m.box(4, 7, 12, 30, 7, 13, dark);
+  // 買い手に向けた盾。外した握り革を裏の卓に置いている。
+  disc(m, [24, 20, 6], 6.46, [0.13, 1, 0.14], (u, v, r) =>
+    r > 0.8 ? 0x434646 : Math.abs(u) < 0.14 || Math.abs(v) < 0.14 ? 0x9c854c : u < 0 ? 0x66291d : 0x433b32);
+  m.ell(24, 21.28, 6, 2.14, 1.17, 2.14, iron);
+  for (const y of [11, 13, 16]) {
+    m.box(5, y, 10, 24, y, 10, y === 13 ? hide : iron);
+    m.box(8, y - 1, 10, 8, y + 1, 11, dark);
+    m.put(5, y, 11, 0x9f8246);
+  }
+  for (let x = 10; x < 20; x++) {
+    m.box(x, 8, x < 12 || x >= 18 ? 15 : 11, x, 9, 18, (a, _b, z) => (a + z) % 2 ? 0x3e3c3e : 0x656263);
+  }
+  m.beam([15, 6, 25], [15, 7, 18], 0.74, col(ROPE));
+  m.box(13, 10, 14, 14, 10, 16, col(CREAM));
+  m.put(14, 11, 15, 0x312117);
+  for (const x of [30, 34, 37]) {
+    const y = x - 25, tip = 27 + x % 3;
+    m.beam([x - 2, y + 1, 0], [x, y, tip], 0.84, wood);
+    m.beam([x, y, tip], [x + 1, y, tip + 3], 0.98, iron);
+    m.box(x - 1, y, tip - 3, x, y + 1, tip - 1, col(RED));
+  }
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
+  [F.spoils]: spoils, [F.joiner]: joiner, [F.cell]: cell,
+  [F.wax]: () => skeps('wax'), [F.thorns]: () => skeps('thorns'), [F.straw]: () => skeps('straw'), [F.burntHives]: burntHives,
   [F.hayrack]: hayrack, [F.haystack]: haystack, [F.scarecrow]: scarecrow, [F.sheaves]: sheaves, [F.threshing]: threshing, [F.skeps]: skeps, [F.shields]: shields, [F.spikes]: spikes, [F.horsebones]: horsebones, [F.trebuchet]: trebuchet,
   [F.wellsweep]: wellsweep, [F.cidermill]: cidermill, [F.plough]: plough, [F.pavises]: pavises, [F.gabions]: gabions, [F.wargrave]: wargrave, [F.manger]: manger, [F.appletree]: appletree, [F.shepwagon]: shepwagon, [F.tent]: tent,
   [F.orthostat]: orthostat, [F.slabtomb]: slabtomb, [F.tun]: tun, [F.skullcrates]: skullcrates, [F.shuthouse]: () => shuthouse(0), [F.shuthouse2]: () => shuthouse(1), [F.hurdle]: hurdle,

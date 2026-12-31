@@ -61,8 +61,8 @@ test('巨木の根に一度掛かっても、次の列は抜けられる', () =>
 
 test('形態が一度に二つ進んでも、間の変化は掛かり、死に際の形が次に出る', () => {
   const g = new Game({ seed: 3 }); g.enter('fort'); const i = g.zone.packs.findIndex((p) => p.boss); g.foes = []; const f = g.spawnPack(i).find((q) => q.boss)!, v = f.speed; g.hero.x = f.x + 120; g.hero.y = f.y;
-  f.state = 'chase'; f.hp = f.max * 0.2; let first = ''; const w = f.cds;
-  for (let k = 0; k < 600 && !first; k++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); first = FOES.warden.moves.map((m) => m.id).find((id) => w[id] !== undefined) ?? ''; }
+  f.state = 'chase'; f.hp = f.max * 0.2; let first = '';
+  for (let k = 0; k < 600 && !first; k++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); first = FOES.warden.moves.map((m) => m.id).find((id) => f.delays.get(id) !== undefined) ?? ''; }
   expect(f.phase).toBe(2); expect(f.speed / v).toBeCloseTo(1.55); expect(first).toBe('last');
 });
 test('敵が鈍っても、予兆が消えるのと当たるのは同時', () => {
@@ -86,4 +86,27 @@ test('主は間の外まで追って出ない。打ち合っている最中に�
   // 遠くに居続けると、戻って癒える。
   for (let i = 0; i < 60 * 8 && g.boss; i++) { g.hero.hp = g.stats.hp; g.hero.x = f.homeX + 700; g.update(act({}, g)); }
   expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
+});
+
+test.each(['nurse', 'quarry', 'firstkeeper'])('主 %s の飛び出した先で防げば、戻る時間を使わない。距離を開けて初めて癒える', id => {
+  const g = arena({ seed: 123456 }), f = foe(g, id, 0, 0, { rank: 3 });
+  f.boss = id; g.boss = f; f.hp = f.max * 0.65;
+  // 部屋の縁へ飛び込んだ直後。実際に攻撃を受けられる距離で、前の猶予を越えて待つ。
+  f.x += 576; f.out = 576;
+  let firstHit = false;
+  const wait = (distance: number, frames: number) => {
+    for (let i = 0; i < frames && g.boss; i++) {
+      const h = g.hero;
+      h.hp = g.stats.hp; h.x = f.homeX + distance; h.y = f.homeY;
+      g.update(act({}, g)); firstHit ||= h.hp < g.stats.hp;
+    }
+  };
+  wait(600, 380);
+  expect(firstHit).toBe(true);
+  expect(g.boss).toBe(f);
+  expect(f.hp).toBeLessThan(f.max * 0.66);
+  wait(750, 120); expect(f.away).toBeGreaterThan(0.3);
+  wait(380, 15); expect(f.away).toBe(0);
+  wait(930, 210); expect(g.boss).toBe(f); expect(f.away).toBeGreaterThan(2.8);
+  wait(930, 123); expect(g.boss).toBeNull(); expect(f.hp).toBe(f.max);
 });

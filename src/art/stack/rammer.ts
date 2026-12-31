@@ -19,6 +19,21 @@ function pose(p: string, f: number): { g: Rig; log: Log } {
     const y = [0, -6.5, 9.5, 5][f], z = [19, 19.5, 16.5, 17][f];
     return { g, log: { tip: [-6.4, 21 + y, z + 0.6], butt: [-6.8, -16 + y, z - 0.8 + (f === 1 ? -1.4 : 0)] } };
   }
+  if (p==='brace') {
+    // 攻城槌を肩に立てて楔を踏み、頭ごと突く位置まで腰を沈める。
+    const g=rig({footR:[-4,-5,0],footL:[4,[2,5,6][f],0],drop:[1,3.1,4][f],nod:-0.18,lean:[-0.04,0.22,0.47][f]});
+    return { g, log:{
+      tip:[[-8,7,34],[-7,16,27],[-6.5,21,17]][f] as V3,
+      butt:[[-5,-7,1],[-6,-13,5],[-7,-16,17]][f] as V3,
+    } };
+  }
+  if (p==='brake') {
+    const g=rig({footR:[-4,[7,6,2][f],0],footL:[4,-4,0],drop:[3.5,4,2][f],lean:[0.72,0.52,0.36][f]});
+    return { g, log:{
+      tip:[[-6,23,9],[-7,21,5],[-7,21,13]][f] as V3,
+      butt:[[-6,-12,21],[-7,-15,16],[-6,-16,17]][f] as V3,
+    } };
+  }
   if (p === 'guard') return { g: rig({ drop: 2.4, lean: 0.24, footR: [-4, -2, 0], footL: [4, 2, 0] }), log: { tip: [-9, 4, 34], butt: [-6, 5, 3] } };
   if (p === 'stagger') { const g = reel(f); return { g, log: { tip: [-9 - f * 3, 16, 5 - f * 3], butt: [-8 - f * 2, -13, 10 - f * 7] } }; }
   if (p === 'down') return { g: rig(), log: { tip: [-11.5, -2, 30], butt: [-12.5, 0, 2] } };
@@ -28,7 +43,7 @@ function pose(p: string, f: number): { g: Rig; log: Log } {
 }
 
 export const RAMMER: BossArt = {
-  r: 1.35, half: 32, height: 44, mats, n: { walk: 4, run: 4, attack: 4, guard: 1, stagger: 2, down: 1 }, laid: 16,
+  r: 1.35, half: 32, height: 44, span: { attack: 34 }, mats, n: { walk: 4, brace: 3, run: 4, brake: 3, attack: 4, guard: 1, stagger: 2, down: 1 }, laid: 16,
   make(m, p, f) {
     const { g, log } = pose(p, f), mid = (k: number): V3 => [log.butt[0] + (log.tip[0] - log.butt[0]) * k, log.butt[1] + (log.tip[1] - log.butt[1]) * k, log.butt[2] + (log.tip[2] - log.butt[2]) * k];
     if (p !== 'down') { g.handR = add(mid(0.62), [-0.6, 0, -3]); g.handL = p === 'stagger' ? g.handL : add(mid(0.8), [3.4, 0, -1]); }

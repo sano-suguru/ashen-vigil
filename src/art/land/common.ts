@@ -10,20 +10,20 @@ const pile = (m: VoxelModel, x: number, y: number, h: number, r = 1, dx = 0, dy 
 
 // ---- 火鉢：炎の根元の高さは constants.ts の BRAZIER_FIRE_Z ----
 /** 農地：折れた槍三本を縛り、鉄の籠を据えた陣の篝。 */
-function spearFire(): VoxelModel {
+function spearFire(lit = true): VoxelModel {
   // 足は太く暗くする。細い木の色のままだと地面に溶け、火籠だけが宙に浮いて見える。
   const m = new VoxelModel(17, 17, 23), c = 8;
   floor(m, c, c, 6, 6, col([...SOIL, ...BURNT]), 2, 0.6);
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, x = c + Math.cos(a) * 6, y = c + Math.sin(a) * 6; m.beam([x, y, 0], [c - Math.cos(a) * 3.4, c - Math.sin(a) * 3.4, 19], 1.15, (px, py, z) => jit(z % 5 === 0 ? 0x5a4428 : 0x33271b, px, py, z, 0.14)); m.box(c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 20, c - Math.cos(a) * 3.8, c - Math.sin(a) * 3.8, 21, IRON[2]); }
   m.cyl(c, c, 9, 10, 1.7, (_x, _y, z) => ROPE[z & 1]);
   for (let z = 11; z <= 16; z++) for (let i = 0; i < 40; i++) { const a = i / 6.366, r = 2.6 + (z - 11) * 0.42; if (z === 11 || z === 13 || z === 16 || i % 5 === 0) m.put(c + Math.cos(a) * r, c + Math.sin(a) * r, z, iron(i, 0, z)); }
-  m.cyl(c, c, 11, 14, 2.6, (x, y, z) => (z === 14 ? (hh(x, y, z) < 0.5 ? C.emberHot : C.ember) : C.char[(x + y) % C.char.length])); m.beam([5, 9, 14], [10, 6, 16], 0.5, burnt); m.beam([7, 5, 14], [9, 11, 16], 0.5, burnt); return m;
+  m.cyl(c, c, 11, 14, 2.6, (x, y, z) => (z === 14 && lit ? (hh(x, y, z) < 0.5 ? C.emberHot : C.ember) : C.char[(x + y) % C.char.length])); m.beam([5, 9, 14], [10, 6, 16], 0.5, burnt); m.beam([7, 5, 14], [9, 11, 16], 0.5, burnt); return m;
 }
 /** 沼：編んだ枝に泥を塗った火床を、藻のついた杭で水から上げてある。 */
-function clayFire(): VoxelModel {
+function clayFire(lit = true): VoxelModel {
   const m = new VoxelModel(17, 17, 14), c = 8;
   floor(m, c, c, 8, 7, water, 3, 0.85); for (const [x, y] of [[4, 4], [12, 5], [5, 12], [12, 12]] as const) pile(m, x, y, 6, 0.9, (8 - x) * 0.2, (8 - y) * 0.2);
-  for (let z = 4; z <= 9; z++) { const r = 4 + (z - 4) * 0.5; m.cyl(c, c, z, z, r, (x, y) => { const d = Math.hypot(x - c, y - c), a = Math.round(Math.atan2(y - c, x - c) * 5); if (d < r - 1.3 && z > 5) return z === 6 ? (hh(x, y, z) < 0.4 ? C.emberHot : C.char[0]) : 0; return hh(a >> 1, z >> 1, 0, 3) < 0.42 ? ((a + z) % 2 ? 0x5c5238 : 0x443c2a) : jit(pick([0x6e6250, 0x625746, 0x7a6d58], x >> 1, y >> 1, z), x, y, z, 0.08); }); }
+  for (let z = 4; z <= 9; z++) { const r = 4 + (z - 4) * 0.5; m.cyl(c, c, z, z, r, (x, y) => { const d = Math.hypot(x - c, y - c), a = Math.round(Math.atan2(y - c, x - c) * 5); if (d < r - 1.3 && z > 5) return z === 6 ? (lit && hh(x, y, z) < 0.4 ? C.emberHot : C.char[0]) : 0; return hh(a >> 1, z >> 1, 0, 3) < 0.42 ? ((a + z) % 2 ? 0x5c5238 : 0x443c2a) : jit(pick([0x6e6250, 0x625746, 0x7a6d58], x >> 1, y >> 1, z), x, y, z, 0.08); }); }
   m.beam([5, 8, 7], [11, 9, 9], 0.6, burnt); m.beam([8, 5, 7], [7, 11, 9], 0.6, burnt); for (let i = 0; i < 5; i++) m.put(12, 7 + (i % 2), 4 - i, slime(i, 0, 0)); return m;
 }
 /** 高地：鉱滓と平石を輪に積んだ低い炉。風上の石だけを高くしてある。 */
@@ -203,8 +203,10 @@ function highGrave(k: number): VoxelModel {
   else { for (let z = 0; z < 8; z++) for (let x = 3; x <= 13; x++) if (z < 4 + Math.abs(x - 6) * 0.6) for (let y = 4; y < 7; y++) m.put(x, y, z, jit(shade(SLATE[3], z > 3 ? 1.1 : 0.9), x, y, z, 0.06)); m.box(4, 10, 2, 12, 17, 3, (x, y, z) => (x + y > 26 ? 0 : jit(SLATE[0], x, y, z, 0.07))); mound(m, 9, 19, 7, 6, 4, ash, 4); m.beam([5, 20, 4], [10, 22, 5], 0.6, col(BONE)); skull(m, 11, 17, 4, true); } return m;
 }
 
+// 点火前は炭の黒だけが残る。火を描く側で空の火鉢を区別できるようにする。
+export const UNLIT = { coldBasket: () => spearFire(false), coldClay: () => clayFire(false) };
 const SHAPE: Record<LocalKind, readonly ((k: number) => VoxelModel)[]> = {
-  brazier: [spearFire, clayFire, slagFire], palisade: [campPale, reedPale, charPale], stonewall: [fortWall, sunkWall, slateWall], hedge: [thornHedge, reedFence, slabFence],
+  brazier: [() => spearFire(), () => clayFire(), slagFire], palisade: [campPale, reedPale, charPale], stonewall: [fortWall, sunkWall, slateWall], hedge: [thornHedge, reedFence, slabFence],
   barricade: [fieldBlock, marshBlock, highBlock], cryptgate: [barrowGate, rootGate, aditGate], saint: [stoneSoldier, bogGuard, stackMan], gravestone: [fieldGrave, marshGrave, highGrave],
 };
 /** 土地の型の形。元の型の番号なら null を返し、元の形に任せる。 */

@@ -1,12 +1,13 @@
 // 区画を彫る：歩ける所を部屋と道で開け、その外を土地にふさわしい物（森・崖・水）で塞ぐ。
 // 開けた所からの距離（sd）を一度だけ測り、塞ぐ物も草むらもこの距離から決める。
 import { Rng, valueNoise as valueNoise_, fbm as fbm_ } from '../../core/rng';
-import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, WORLD_W, WORLD_H } from '../../game/constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from '../../game/constants';
 import { CliffMap } from '../cliffs';
-import { edt2d } from '../water';
-import { TCELL, TW, TH, type Biome, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE } from '../terrain';
-import { G_GRASS, G_FOREST, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, G_PAVE, G_HOLY, G_ROAD, G_OLDROAD, G_VILLAGE, G_GRAVE, G_RUIN, G_WATER, G_BRIDGE, G_TILLED, fieldNoise, FIELD_AT, type Bridge } from '../surface';
-import { Zone, SOLID, FREE, SHUT, WATERY, type Prop } from '../zone';
+import { edt2d, edt2dBox } from '../water';
+import { TCELL as TCELL_, TW as TW_, TH as TH_, type Biome, B_FARM as B_FARM_, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE } from '../terrain';
+import { G_GRASS, G_FOREST, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD as G_FIELD_, G_PAVE, G_HOLY, G_ROAD, G_OLDROAD, G_VILLAGE, G_GRAVE, G_RUIN, G_WATER, G_BRIDGE, G_TILLED, fieldNoise as fieldNoise_, FIELD_AT as FIELD_AT_, type Bridge } from '../surface';
+import { Zone, SOLID as SOLID_, FREE as FREE_, SHUT as SHUT_, WATERY, type Prop } from '../zone';
+const WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, TCELL = TCELL_, TW = TW_, TH = TH_, FREE = FREE_, SHUT = SHUT_, SOLID = SOLID_, B_FARM = B_FARM_, FIELD_AT = FIELD_AT_, fieldNoise = fieldNoise_, G_FIELD = G_FIELD_;
 
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, valueNoise = valueNoise_, fbm = fbm_;
 export interface Pt { x: number; y: number }
@@ -19,6 +20,21 @@ export const GROUND_OF: Record<Biome, number> = { [B_FARM]: G_GRASS, [B_FOREST]:
 export const TREES: Record<Biome, readonly number[]> = {
   [B_FARM]: [24, 25, 26, 32, 33, 5], [B_FOREST]: [3, 4, 3, 4, 33, 34, 5, 24], [B_SWAMP]: [5, 6, 34, 5, 6, 32], [B_ASH]: [7, 7, 6, 5, 7], [B_HIGH]: [3, 4, 4, 6], [B_BATTLE]: [5, 6, 32, 7],
 };
+
+// 崖の高さをならす五点。粗いマスと歩行マスの対応は地形を問わず同じ。
+// 左右（上下）で隣の何マス先を拾うかが異なるので、先にずらしてから切り捨てる。
+function samples(n: number, size: number, stride: number) {
+  const index = (at: number) => Math.floor(Math.max(4, Math.min(size - 4, at)) / CELL) * stride;
+  const values = new Int32Array(n * 3);
+  for (let k = 0; k < n; k++) {
+    const center = (k + 0.5) * TCELL;
+    values[k*3] = index(center);
+    values[k*3+1] = index(center+10);
+    values[k*3+2] = index(center-10);
+  }
+  return values;
+}
+const CLIFF_X = samples(TW, WORLD_W, 1), CLIFF_Y = samples(TH, WORLD_H, GRID_W);
 
 export class Carver {
   readonly open = new Uint8Array(GRID_W * GRID_H);
@@ -74,11 +90,28 @@ export class Carver {
   }
 
   measure(): void {
-    const N = GRID_W * GRID_H, out = new Float64Array(N), inn = new Float64Array(N);
-    for (let k = 0; k < N; k++) { out[k] = this.open[k] ? 0 : 1e9; inn[k] = this.open[k] ? 1e9 : 0; }
-    edt2d(out, GRID_W, GRID_H); edt2d(inn, GRID_W, GRID_H);
-    this.sd = new Float32Array(N);
-    for (let k = 0; k < N; k++) this.sd[k] = (this.open[k] ? 0.5 - Math.sqrt(inn[k]) : Math.sqrt(out[k]) - 0.5) * CELL;
+    // 外から縁までの距離は遠景にも使う。一方、内から測る時は開けた所と、そのすぐ外の一列で足りる。
+    const { open } = this, work = new Float64Array(open.length), sd = this.sd = new Float32Array(open.length);
+    let x0 = GRID_W, x1 = -1, y0 = GRID_H, y1 = -1;
+    for (let y = 0, k = 0; y < GRID_H; y++) {
+      let a = GRID_W, b = -1;
+      for (let x = 0; x < GRID_W; x++, k++) {
+        if (!open[k]) work[k] = 1e9;
+        else { if (x < a) a = x; b = x; }
+      }
+      if (b < 0) continue;
+      x0 = Math.min(a, x0); x1 = Math.max(b, x1); y0 = Math.min(y, y0); y1 = y;
+    }
+    edt2d(work, GRID_W, GRID_H);
+    for (let k = 0; k < work.length; k++) sd[k] = (Math.sqrt(work[k]) - 0.5) * CELL;
+    if (x1 < 0) return;
+    x0 = Math.max(0, x0 - 1); x1 = Math.min(GRID_W - 1, x1 + 1);
+    y0 = Math.max(0, y0 - 1); y1 = Math.min(GRID_H - 1, y1 + 1);
+    for (let y = y0; y <= y1; y++) for (let k = y * GRID_W + x0, end = y * GRID_W + x1; k <= end; k++) work[k] = open[k] ? 1e9 : 0;
+    edt2dBox(work, GRID_W, x0, y0, x1, y1);
+    for (let y = y0; y <= y1; y++) for (let k = y * GRID_W + x0, end = y * GRID_W + x1; k <= end; k++) {
+      if (open[k]) sd[k] = (0.5 - Math.sqrt(work[k])) * CELL;
+    }
   }
 
   at(x: number, y: number): number { return this.sd[this.z.cellOf(x, y)]; }
@@ -86,20 +119,23 @@ export class Carver {
   /** 崖で塞ぐ：開けた所の外を高くし、縁に岩肌の壁を立てる。 */
   cliffs(gap = 12): void {
     const z = this.z, t = z.terrain, L = 0.5;
-    t.fill((x, y) => {
-      // 粗いマスの間は直線でつなぐので、まわりの sd をならしてから使う（縁が階段にならないように）。
-      let s = 0;
-      for (const [dx, dy] of [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) s += this.at(Math.max(4, Math.min(WORLD_W - 4, x + dx)), Math.max(4, Math.min(WORLD_H - 4, y + dy)));
-      return L + Math.max(-120, Math.min(220, s / 5 - gap)) / 900;
-    });
+    const h = t.h, d = this.sd, xs = CLIFF_X, ys = CLIFF_Y;
+    for (let y = 0, i = 0; y < ys.length; y += 3) {
+      const row = ys[y], below = ys[y+1], above = ys[y+2];
+      for (let x = 0; x < xs.length; x += 3) {
+        const col = xs[x];
+        const s = d[col+row] + d[xs[x+1]+row] + d[xs[x+2]+row] + d[col+below] + d[col+above];
+        h[i++] = L + Math.max(-120, Math.min(220, s / 5 - gap)) / 900;
+      }
+    }
     t.cliffLevels = [L];
     for (let ty = 1; ty < TH - 2; ty++) for (let tx = 1; tx < TW - 2; tx++) {
-      const i = tx + ty * TW, a = t.h[i] - L;
-      for (const [d, ox, oy] of [[1, TCELL, 0], [TW, 0, TCELL]] as const) {
-        const b = t.h[i + d] - L;
-        if (a < 0 === b < 0) continue;
-        const u = a / (a - b);
-        z.props.push({ kind: 'cliff', variant: 0, x: (tx + 0.5) * TCELL + ox * u, y: (ty + 0.5) * TCELL + oy * u, r: 0, rot: 0, level: 0 });
+      const i = tx + ty * TW, a = h[i] - L;
+      for (let side = 0; side < 2; side++) {
+        const b = h[i + (side ? TW : 1)] - L;
+        if ((a < 0) === (b < 0)) continue;
+        const shift = TCELL * (a / (a - b));
+        z.props.push({ kind: 'cliff', variant: 0, x: (tx + 0.5) * TCELL + (side ? 0 : shift), y: (ty + 0.5) * TCELL + (side ? shift : 0), r: 0, rot: 0, level: 0 });
       }
     }
     z.cliffs = new CliffMap(t, t.cliffLevels, z.props, WORLD_W);
@@ -233,12 +269,13 @@ export class Carver {
   reach(from: Pt): number {
     const nav = this.z.nav, seen = new Uint8Array(nav.length), stack = [this.z.cellOf(from.x, from.y)];
     seen[stack[0]] = 1;
+    const steps = [1, -1, GRID_W, -GRID_W];
     const way = (j: number): boolean => nav[j] === FREE || nav[j] === SHUT;
     let n = 0;
     while (stack.length) {
       const k = stack.pop()!; n++;
       // 隣へ渡る所が 2 マスより狭ければ、体が通らないので、つながっていないと見なす。
-      for (const d of [1, -1, GRID_W, -GRID_W]) { const j = k + d, o = d === 1 || d === -1 ? GRID_W : 1; if (!seen[j] && way(j) && ((way(k + o) && way(j + o)) || (way(k - o) && way(j - o)))) { seen[j] = 1; stack.push(j); } }
+      for (const d of steps) { const j = k + d, o = d === 1 || d === -1 ? GRID_W : 1; if (!seen[j] && way(j) && ((way(k + o) && way(j + o)) || (way(k - o) && way(j - o)))) { seen[j] = 1; stack.push(j); } }
     }
     for (let k = 0; k < nav.length; k++) if (nav[k] === FREE && !seen[k]) nav[k] = SOLID;
     return n;

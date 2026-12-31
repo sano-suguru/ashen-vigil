@@ -3,17 +3,18 @@ import { figures } from '../render/atlas';
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 ピクセルなので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-// 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら同じ姿の別のコマや近い角度で代用する。
-import { warrior, gearKey as wornKey, POSE_N, type Gear, type Pose } from './stack/warrior';
+// 焼くのは重いので、1 フレームの目安（beginFrame）を越えたら、歩く雑兵と住人の仕草だけは近い絵で代用する。
+import { warriors, bosses, heroKey, foeKey } from './actors';
+import { warrior, POSE_N, type Gear, type Pose } from './stack/warrior';
 import type { OriginId } from '../game/origins';
-import { bake, shadeFigure, colorFigure, type FigureShading, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, bannerSkel, bones, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
+import { bake, clearBakes, tipOf, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { skeleton, bannerSkel, bones, BANNER_POSES, SK_POSES, ARCHER_POSES, archer } from './stack/skeleton';
 import { deadKnight, type KnPose, type Off } from './stack/knight';
-import { resident, RES_POSES, type Hold, type ResPose } from './stack/resident';
+import { resident } from './stack/resident';
+import { SURVIVORS, gesture } from './stack/survivors';
 import { hero, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
-import { garbOf, matsOf, type Look } from './stack/resmats';
+import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
-import { lord, LD_POSES } from './stack/lord';
 import { bloated, BL_POSES } from './stack/bloat';
 import { horse, HS_POSES } from './stack/horse';
 import { BOSS_ART, bossModel, type BossPose } from './stack/boss';
@@ -21,6 +22,7 @@ import { dog, DG_POSES } from './stack/dog';
 import { crow, CR_POSES } from './stack/crow';
 import { cart, CT_POSES } from './stack/cart';
 import { bell, BE_POSES } from './stack/bell';
+import { eelHead, EEL_POSES } from './stack/eel';
 import { wormHead, WM_POSES } from './stack/worm';
 import { tree, TR_POSES } from './stack/tree';
 import { beetle, BT_POSES } from './stack/beetle';
@@ -53,7 +55,6 @@ const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
 export function clearFigures(): void {
   sprites.clear();
-  residentShading.clear();
   clearBakes();
 }
 
@@ -70,18 +71,21 @@ export function beginFrame(maxNew = 6): void {
 
 /**
  * スプライトを返す。base は姿まで決めた名前、step は角度の番号。なければ make でレイヤーを作って 1 枚にまとめる。
- * 焼く数の上限を越えたフレームでは、同じ姿の近い角度のスプライト（あれば）で代わりに描く。
+ * 盾の向きや振りかぶった刃はそのまま当たりの予告。混雑しても、向きを省けると明示した時だけ代用する。
  */
-function figure(base: string, step: number, make: (a: number) => Layer[], fallback?: () => Sprite | undefined): Sprite {
+function figure(base: string, step: number, make: (a: number) => Layer[], fallback?: 'adjacent' | (() => Sprite | undefined)): Sprite {
   const key = `${base}|${step}`;
   const hit = sprites.get(key);
   if (usable(hit)) { sprites.delete(key); sprites.set(key, hit); return hit; }
-  if (budget <= 0) {
-    const other = fallback?.();
-    if (other) return other;
-    for (let d = 1; d <= FIG_STEPS / 2; d++) for (const s of [step - d, step + d]) {
-      const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
-      if (usable(near)) return near;
+  if (budget <= 0 && fallback) {
+    if (fallback === 'adjacent') {
+      for (const s of [step - 1, step + 1]) {
+        const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
+        if (usable(near)) return near;
+      }
+    } else {
+      const still = fallback();
+      if (still) return still;
     }
   }
   budget--;
@@ -107,9 +111,11 @@ function compose(layers: Layer[]): Sprite {
 }
 
 /** 主人公。軌跡は付けない（技と振りの絵が受け持つ）。 */
-export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear): Sprite {
-  const n = POSE_N[pose], fr = ((f % n) + n) % n, name = `hero:${o}:${pose}:${fr}:${wornKey(gear)}`;
-  return figure(name, step, (a) => [{ b: bake(name, warrior(o, pose, fr, gear), a), dx: 0, dy: 0 }]);
+export function warriorFigure(o: OriginId, step: number, pose: Pose, f: number, gear: Gear, reflection = false): Sprite {
+  const n = POSE_N[pose], fr = ((f % n) + n) % n, name = heroKey(o,pose,fr,gear);
+  // 水面に映る時も同じ骨格を引き、色を付ける最後の段階だけを変える。
+  return figure(reflection ? name + ':water' : name, step, a => warriors.draw(name, () => warrior(o, pose, fr, gear),
+    m => [{ b: bake(name, m, a, reflection ? [0x75d1df,0.73,true] : undefined), dx: 0, dy: 0 }]));
 }
 
 /** 立体ひとつ（と、松明の炎）のレイヤー。 */
@@ -125,40 +131,19 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look, appearance = `${l.hair}.${l.skin}.${l.cloth}`) => `${l.sex}${l.age}${l.job}${appearance}${l.grey ? 'g' : ''}${l.armor ?? ''}`;
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.armor ?? ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
 
-// 色だけが違う住民は、立体の組み立てと陰の計算を共有する。髪型・白髪など形が変わる条件は残す。
-// 47×59 の姿で約 700 KiB まで。描き終えた色つきの画像はほかの姿と同じく sprites に置く。
-const residentShading = new Map<string, FigureShading>();
-function standingFigure(l: Look, pose: 'idle' | 'walk', f: number, step: number, angle: number): Baked {
-  const key = `${l.hold ?? ''}${lookKey(l, garbOf(l).hair)}:${pose}:${f}|${step}`;
-  const hit = residentShading.get(key);
-  if (hit) return colorFigure(hit, matsOf(l));
-  const model = resident(l, pose, f);
-  const shading = shadeFigure(model, angle);
-  residentShading.set(key, shading);
-  if (residentShading.size > 128) residentShading.delete(residentShading.keys().next().value!);
-  return colorFigure(shading, model.mats);
-}
-
-/** 住民（立つ・歩き・働く・攻撃）。hold は務めの道具の代わりに手にする弓、armorTier は弓を持つ主人公の鎧。 */
-export function residentFigure(look: ResidentLook, step: number, pose: ResPose, frame: number, hold?: Hold, armorTier = 0): Sprite {
-  const extra: Partial<Look> = { ...(hold && look.age !== 'child' ? { hold } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) };
-  const l = toLook(look, extra), n = frames(RES_POSES, pose), f = wrap(frame, n);
-  const base = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:`, name = base + f;
-  // 足並みがそろっても一度に全員を焼かない。同じ姿・向きのひとつ前のコマから探す。
-  // 頭上の印の高さを測る立ち姿の先頭と、攻撃・作業などの動作はコマを替えない。
-  const fallback = budget <= 0 && (pose === 'walk' || (pose === 'idle' && f !== 0)) ? () => {
-    for (let d = 1; d < n; d++) {
-      const sp = sprites.get(`${base}${wrap(f - d, n)}|${step}`);
-      if (usable(sp)) return sp;
-    }
-  } : undefined;
-  return figure(name, step, (a) => {
-    if (pose === 'idle' || pose === 'walk') return [{ b: standingFigure(l, pose, f, step, a), dx: 0, dy: 0 }];
-    return layers(name, resident(l, pose, f), a);
-  }, fallback);
+// 声の主が石壁にいる時は戸ごと描く。立っている人だけが近づいてきた主人公を向く。
+export function survivorFigure(id: string, heading: number, cam: number, time: number): Sprite {
+  const person = SURVIVORS[id], frame = gesture(person, time);
+  const step = viewStep(worldStep(heading), cam);
+  const name = `person:${id}:${frame}`;
+  return figure(name, step, a => layers(name, person.draw(Math.max(0, frame), +(frame < 0)), a),
+    budget <= 0 ? () => {
+      const still = sprites.get(`person:${id}:0|${step}`);
+      return usable(still) ? still : undefined;
+    } : undefined);
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */
@@ -188,24 +173,28 @@ const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cl
 /** 屍者は掴みかかる構えを、吊られ屍は縄を振る・縄の輪を掛ける構えを別に持つ。 */
 const ZOMBIE_POSES: Poses = [...UNDEAD_POSES, ['grab', 4]], HANGED_POSES: Poses = [...UNDEAD_POSES, ['whip', 4], ['choke', 4]];
 interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model }
-const UNDEAD: Record<UndeadKind, UndeadDef> = {
+export const UNDEAD: Readonly<Record<UndeadKind, UndeadDef>> = {
   zombie: { poses: ZOMBIE_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
   skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f) },
   archer: { poses: ARCHER_POSES, model: (p, f) => archer(p as never, f) },
   wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
-  sourcelord: { poses: LD_POSES, model: (p, f) => lord(p as never, f) },
-  deadknight: { poses: [['walk', 4], ['attack', 3], ['thrust', 3], ['sweep', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
+  hammerer: { poses: [['walk',4],['attack',3],['thrust',3],['sweep',3],['forge',6],['guard',1],['stagger',1],['down',1]],
+    model:(p,f)=>deadKnight((p==='sweep'?'attack3':p) as never,f,1,true) },
+  deadknight: { poses: [['knock', 6], ['walk', 4], ['attack', 6], ['thrust', 6], ['sweep', 7], ['guard', 5], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight((p === 'sweep' ? 'attack3' : p) as never, f) },
   bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
-  banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
+  banner: { poses: BANNER_POSES, model: (p, f) => bannerSkel(p as never, f) },
   hanged: { poses: HANGED_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
   horse: { poses: HS_POSES, model: (p, f) => horse(p as never, f) },
   dog: { poses: DG_POSES, model: (p, f) => dog(p as never, f) },
   crow: { poses: CR_POSES, model: (p, f) => crow(p as never, f) },
   cart: { poses: CT_POSES, model: (p, f) => cart(p as never, f) },
   bell: { poses: BE_POSES, model: (p, f) => bell(p as never, f) },
+  eel: { poses: EEL_POSES, model: (p, f) => eelHead(p as never, f) },
   worm: { poses: WM_POSES, model: (p, f) => wormHead(p as never, f) },
   tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
   beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },
+  baker: {poses:[...AR_POSES,['rake',6]],model:(p,f)=>armor(p as never,f,1,'baker')},
+  miner: {poses:[...AR_POSES,['run',6]],model:(p,f)=>armor(p as never,f,1,'miner')},
   armor: { poses: AR_POSES, model: (p, f) => armor(p as never, f) },
   werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },
 };
@@ -213,18 +202,18 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
 /** その姿を持つ種類なら、コマ数（なければ 0）。 */
 export const undeadFrames = (kind: UndeadKind, pose: string): number => UNDEAD[kind].poses.find((p) => p[0] === pose)?.[1] ?? 0;
 /** アンデッド一体（変わり種は屍者だけ）。 */
-export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant, walking = false): Sprite {
   const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
   const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a));
+  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a), walking && pose === 'walk' ? 'adjacent' : undefined);
 }
 
 // ---- 土の下から這い出す ----
 
 /** 主の専用の姿（stack/boss）。軌跡は付けない（打つ絵は render/strikes.ts が受け持つ）。 */
 export function bossFigure(id: string, step: number, pose: string, frame: number): Sprite {
-  const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = `boss:${id}:${p}:${f}`;
-  return figure(name, step, (ang) => layers(name, bossModel(id, a, p, f), ang));
+  const a = BOSS_ART[id], p = (pose in a.n ? pose : 'attack' in a.n ? 'attack' : 'sweep') as BossPose, f = wrap(frame, a.n[p] ?? 1), name = foeKey(id,p,f);
+  return figure(name, step, ang => bosses.draw(name, () => bossModel(a, p, f), m => layers(name, m, ang)));
 }
 export const bossFrames = (id: string, pose: string): number => { const n = BOSS_ART[id].n as Record<string, number>; return n[pose] ?? n.attack ?? n.sweep ?? 1; };
 
@@ -237,4 +226,3 @@ export function bonesFigure(step: number): Sprite {
 // ---------------------------------------------------------------------------------------------
 // 動物
 // ---------------------------------------------------------------------------------------------
-

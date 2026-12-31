@@ -153,7 +153,7 @@ export function skeleton(pose: SkPose, f: number, r = 1): Model {
 }
 
 function build(g: Rig, r: number, held: 'sword' | 'banner' | 'bow' = 'sword'): Model {
-  const m = new Model(r, MATS, held === 'banner' && g.sword[2] < 0.9 ? 36 : 16, held === 'banner' ? 48 : 40); // 寝かせた竿は、体よりずっと外へ出る
+  const m = new Model(r, MATS, held === 'banner' ? (g.sword[2] < 0.9 ? 36 : 20) : 16, held === 'banner' ? 51 : 40); // 寝かせた竿は、体よりずっと外へ出る
   const hip = 13 - g.crouch, top = hip + 9.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -295,8 +295,8 @@ function pile(r: number): Model {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 旗持ち（ドット絵の undeadPose('banner')・drawItem の banner）：骸骨兵の体で、剣と盾の代わりに右手で長い竿を立てる。
-// 竿の先に横木、色の抜けた赤い軍旗が後ろ（右の後ろ）へ破れて垂れ、歩くとはためく。紋は褪せる。攻撃は左手で掴みかかる。
+// 旗持ちは骸骨兵の体で、剣と盾の代わりに右手で長い竿を立てる。
+// 竿の先に横木、色の抜けた赤い軍旗が後ろ（右の後ろ）へ破れて垂れ、歩くとはためく。紋は褪せる。両手で横に払う。
 // ---------------------------------------------------------------------------------------------
 
 const RAG_RED = 16, MARK = 17;
@@ -316,7 +316,14 @@ function bannerRig(pose: SkPose, f: number): Rig & { wave: number } {
       if (f === 1) return { ...b, crouch: 2, tilt: 0.3, stride: [3.4, -3], handR: [-1.6, 6, 13], handL: [2.4, 3, 14], sword: norm([0.3, 0.95, -0.08]), wave: -1 };
       return { ...b, crouch: 1, tilt: 0.16, stride: [2, -2], handR: [-0.6, 5.6, 12], handL: [3.4, 3, 12.5], sword: norm([0.7, 0.7, -0.12]) };
     // 号令：旗を真上へ突き上げ、空いた手も上げる。竿で打つ構えとは竿の向きで見分ける
-    case 'guard': return { ...b, tilt: -0.06, stride: [1.4, -1.4], handR: [-3.6, 2.4, 19.4], handL: [6.4, 2, 25], sword: [0, 0, 1], wave: f % 2 ? -1 : 1 };
+    case 'guard': return {
+      ...b, tilt: [0.02, 0.12, 0.08, -0.09, -0.16, 0.04, 0][f], stride: [1.4, -1.4],
+      crouch: [0.6, 2.3, 0.7, 0.2, 0, 0.6, 0.4][f],
+      handR: [-3.6, [1, 3, 5, 3, 1, 2.2, 1.5][f], [14, 11, 14.5, 17.4, 20, 18.2, 15][f]],
+      handL: [[5, 4, 5, 7, 6.4, 8, 6][f], [1, 3, 5, 3, 2, 4, 2][f], [13, 18, 21, 24, 28, 22, 16][f]],
+      sword: norm([[-0.04, -0.16, -0.24, -0.13, 0, 0.08, 0.02][f], [0, 0.23, 0.1, 0, -0.12, 0, 0.06][f], 1]),
+      wave: [0, -0.57, -1, -0.26, 1.4, -0.83, 0.57][f],
+    };
     case 'stagger':
       return { ...b, tilt: -0.14 - f * 0.08, crouch: f, head: f ? [-0.5, -0.6, -0.8] : [0.6, -0.8, 0], handL: [7.6, 0, 19.5], wave: f ? -1 : 1 };
     default: return b;
@@ -341,15 +348,19 @@ function pole(m: Model, g: Rig & { wave?: number }): void {
     const i = Math.floor(u);
     const len = 10 - (hsh(i, 0, 0, 91) < 0.35 ? 2 + Math.floor(hsh(i, 1, 0, 91) * 3) : 0); // 破れて長さが不揃い
     if (dz > len) return 0;
-    const off = Math.sin(u * 0.9 + wave * 1.3) * 0.8 * Math.min(1, dz / 3); // はためき
+    // 旗を真横から見ても、竿の後ろに隠れないよう、裂けた裾を手前と奥に巻く。
+    const off = Math.sin(u * 0.8 + wave * 1.3 + dz * 0.28) * 2.2 * Math.min(1, dz / 4);
     const a = d[0] * nrm[0] + d[1] * nrm[1] - off;
-    if (Math.abs(a) > 0.65) return 0;
+    if (Math.abs(a) > 0.85) return 0;
     if (Math.abs(u - 3.2) < 0.6 && dz > 2.4 && dz < 4.6) return MARK; // 褪せた紋（縦）
     if (Math.abs(dz - 3.2) < 0.55 && u > 2.4 && u < 4.4) return MARK; // （横）
     return RAG_RED;
   });
 }
 
+export const BANNER_POSES: [SkPose, number][] = [
+  ['walk', 4], ['attack', 3], ['guard', 7], ['stagger', 2], ['down', 1],
+];
 const bcache = new Map<string, Model>();
 export function bannerSkel(pose: SkPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
@@ -405,4 +416,3 @@ export function bones(r = 1): Model {
   cache.set(key, m);
   return m;
 }
-

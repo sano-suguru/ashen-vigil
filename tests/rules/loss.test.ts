@@ -10,19 +10,30 @@ import { hitFoe, kill } from '../../src/game/combat';
 import { makeFoe } from '../../src/game/foe-ai';
 import { strike, circle } from '../../src/game/combat';
 import { setSkill } from '../../src/game/learn';
-import { MODS } from '../../src/game/mods';
+import { affects } from '../../src/game/accessories';
 import { SKILLS } from '../../src/game/skills';
 import { act, arena, foe, run, learn } from '../helpers/game';
 
 const home = (): Game => { const g = new Game({ seed: 3 }); g.enter('home'); return g; };
 
-test('拾う前の固有装備と変化は、保存しても、区画を出ても失わない', () => {
+test('拾う前の固有装備とその個体の細工は、保存しても、区画を出ても失わない', () => {
   for (const how of ['save', 'leave'] as const) {
     let g = home(); g.enter('field'); const it = makeItem(g.rng, { level: 5, unique: 'charnel' });
-    g.dropItem(g.hero.x + 300, g.hero.y, it); g.dropMod(g.hero.x + 300, g.hero.y); const mod = g.drops.find((d) => d.mod)!.mod!;
+    g.dropItem(g.hero.x + 300, g.hero.y, it); expect(it.virtues).toHaveLength(1);
     if (how === 'save') g = loadGame(JSON.parse(JSON.stringify(saveGame(g))))!; else g.enter('home');
-    expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.mods.has(mod)).toBe(true);
+    expect(g.items.some((q) => q.unique === 'charnel')).toBe(true); expect(g.items.find(q => q.unique === 'charnel')!.virtues).toEqual(it.virtues);
   }
+});
+test('離れる時に回収した装備は、着いた先で個体ごとに一度だけ知らせる', () => {
+  const g = home();
+  const left = [makeItem(g.rng, { level: 7, unique: 'murder' }), makeItem(g.rng, { level: 5, base: 'bow', rank: 2 })];
+  for (const it of left) g.dropItem(g.hero.x + 300, g.hero.y, it);
+  g.dropMat(g.hero.x + 200, g.hero.y, 'iron', 2);
+  g.takeFx(); g.enter('field'); g.enter('home');
+  const log = g.takeFx().filter(e => e.k === 'carried' || e.k === 'takeitem');
+  expect(log.map(e => e.k)).toEqual(['carried', 'carried']);
+  expect(log.map(e => g.items.find(it => it.id === e.id))).toEqual(left);
+  expect(new Set(log.map(e => e.id)).size).toBe(2);
 });
 test('倒れている間に大群が終わっても、報いは残る', () => {
   const g = home(); g.dropItem(g.hero.x + 90, g.hero.y, makeItem(g.rng, { level: 5 })); g.hero.dead = 0.01; g.revive();
@@ -46,7 +57,7 @@ test('落とされた前哨には敵が居座り、倒すまで灯せない', ()
   }
 });
 test('足りない残滓では、通行料を払えない', () => {
-  const g = home(); g.bag.dust = 0; g.store.dust = 3; g.mods.clear(); const s = talk(g, 'tollboy');
+  const g = home(); g.bag.dust = 0; g.store.dust = 3; const s = talk(g, 'tollboy');
   expect(affordable(g, s.choose![0].give)).toBe(false); choose(g, s, 0); expect(g.flags['q:toll']).toBeUndefined(); expect(g.store.dust).toBe(3);
   g.store.dust = 9; choose(g, s, 0); expect(g.flags['q:toll']).toBe(1); expect(g.store.dust).toBe(3);
 });
@@ -66,8 +77,9 @@ test('杭の床は空の者に、油火は霊に当たらない', () => {
 test('切り替えの技は、欄から外すと切れる', () => {
   const g = arena({}); g.level = 25; learn(g, 'shroud', 1); g.toggle('shroud', { r: 10, hit: { dmg: 1, type: 'taint' }, hp: 0.02 }); setSkill(g, 1, null); expect(g.toggles.shroud).toBeUndefined();
 });
-test('効きようのない変化は、付けられない', () => {
-  for (const [m, list] of [['embers', ['orbit', 'raise', 'warden', 'smoke']], ['hallow', ['oil', 'torch', 'firewalk']], ['wide', ['raise', 'warden']], ['seek', ['rain']], ['around', ['firewalk']], ['linger', ['whirl', 'toll', 'nova', 'bones']]] as const) for (const s of list) expect(MODS[m].fit(SKILLS[s]), `${m} ${s}`).toBe(false);
+test('効きようのない細工を技に表示しない', () => {
+  for (const [m, list] of [['setpiece', ['orbit', 'raise', 'warden', 'smoke', 'riposte', 'vault', 'leap', 'warcry']], ['fan', ['oil', 'torch', 'firewalk', 'rain']], ['radius', ['raise', 'warden']], ['hound', ['rain']], ['cross', ['firewalk']], ['echo', ['lunge', 'tremor', 'shroud', 'raise']]] as const)
+    for (const s of list) expect(affects(SKILLS[s], m), m + ' ' + s).toBe(false);
 });
 
 test('別の世界を作っても、持ち物の番号は重ならない', () => {
@@ -81,7 +93,26 @@ test('最後の主の後の大群では、道の知らせは出ない', () => {
   expect(g.nextLand()).toBeNull(); g.flags['land:marsh'] = 0; expect(g.nextLand()?.id).toBe('marsh');
 });
 test('回し直した仕掛けの波は、経験も物も持たない', () => {
-  const g = home(); g.enter('singinghole'); const s = g.zone.spots.find((q) => q.id === 'key0')!;
+  const g = home(); g.enter('singinghole'); const s = g.zone.spots.find((q) => q.id === 'pitch')!;
   const once = (): boolean[] => { g.foes = []; g.mechState = {}; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); for (let i = 0; i < 60; i++) { g.hero.hp = g.stats.hp; g.update(act({}, g)); } return g.foes.map((f) => !!f.noLoot); };
-  const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b.every(Boolean)).toBe(true);
+  const a = once(), b = once(); expect(a.length).toBeGreaterThan(0); expect(a.some(Boolean)).toBe(false); expect(b).toHaveLength(a.length); expect(b.every(Boolean)).toBe(true);
+});
+
+test('歌の洞で挑戦を中断すると、古い波の予兆も打撃も消える。再開した波は鳴る',()=>{
+  const g=home();
+  g.enter('singinghole');
+  const p=g.zone.spots.find(q=>q.id==='pitch')!,h=g.hero;
+  h.x=p.x;h.y=p.y;
+  useSpot(g,p);
+  run(g,54);
+  const waves=g.tells.filter(t=>t.omen==='water' && t.active);
+  expect(waves.length).toBeGreaterThanOrEqual(2);
+  g.mechState={};g.foes=[];g.takeFx();
+  run(g,1);
+  expect(g.tells.some(t=>waves.includes(t))).toBe(false);
+  useSpot(g,p);run(g,58);
+  expect(g.takeFx().some(q=>q.k==='ring')).toBe(false);
+  expect(g.tells.some(t=>t.omen==='water')).toBe(true);
+  run(g,18);
+  expect(g.takeFx().some(q=>q.k==='ring')).toBe(true);
 });

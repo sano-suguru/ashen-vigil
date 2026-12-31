@@ -1,5 +1,6 @@
 // 農地と古戦場の主の間：地形へ誘い込む者への見返り（src/world/gen/arena/field.ts の物と、src/game/bosses.ts・deep-bosses.ts の技）。
 import { expect, test } from 'vitest';
+import { BOSS_ART } from '../../src/art/stack/boss';
 import { Game } from '../../src/game/game';
 import { FOES } from '../../src/game/foes';
 import '../../src/game/deep-bosses';
@@ -48,4 +49,79 @@ test('剣拾いの子は、土の柱へ駆け込むと崩してよろめく', ()
 });
 test('剣塚の骸の地を走る剣は、大剣の列で止まる', () => {
   const { g, f } = face('swords', 'swordheap', F.BLADEWALL, 110, 90); expect(run(g, f, 'thicket').hits).toBe(0);
+});
+
+test('片扉が割れた後は、閂で押す・地を突く・三連撃・跳び込みを姿から読める', () => {
+  const {g,f} = face('fort','warden',null,28,30);
+  f.phase = 1;
+  const art = BOSS_ART['warden:1'].n;
+  for (const [id,sequence] of [
+    ['bash',['attack']], ['gate',['slam']], ['fury',['sweep','backhand','chop']], ['cross',['leap']],
+  ] as const) {
+    const script = FOES.warden.moves.find(m=>m.id===id)!.run(g,f), seen:string[] = [];
+    for (const _ of script) {
+      if (f.pose !== seen.at(-1)) seen.push(f.pose);
+      expect(art).toHaveProperty(f.pose);
+    }
+    expect(seen,id).toEqual(sequence);
+  }
+});
+
+test('牢番は左手で鎖を引いて格子を下ろし、右手の鍵と音で次に開く房を知らせる', () => {
+  const {g,f} = face('fortdeep','turnkey',null,46,80);
+  const script = FOES.turnkey.moves.find(m=>m.id==='last')!.run(g,f);
+  let n=0;
+  for (const dt of script) {
+    const fx = g.takeFx();
+    if (dt < 0.8) continue;
+    if (n===4) {
+      expect(f.pose).toBe('stagger');
+      expect(dt).toBeGreaterThan(2);
+      n++;
+      continue;
+    }
+    const key = n++ % 2 === 1;
+    expect(f.pose).toBe(key?'lock':'grab');
+    expect(BOSS_ART.turnkey.n).toHaveProperty(f.pose);
+    if (!key) {
+      expect(fx.some(e=>e.k==='stir' && e.text==='shackle')).toBe(true);
+      continue;
+    }
+    const cell = g.tells.filter(t=>t.safe).at(-1)!;
+    expect(f.heading).toBeCloseTo(Math.atan2(cell.y-f.y,cell.x-f.x));
+    expect(fx.find(e=>e.k==='stir' && e.text==='coin')).toMatchObject({x:cell.x,y:cell.y});
+  }
+  expect(n).toBe(5);
+});
+
+test('柱と檻が立った地下牢で、格子が落ちた後の一房へ壁抜けや回避なしでも届く', () => {
+  const g = new Game({seed:42});
+  g.enter('fortdeep');
+  const f = g.spawnPack(g.zone.packs.findIndex(p=>p.boss==='turnkey')).find(q=>q.boss)!;
+  g.foes = [f];
+  const h = g.hero;
+  let count=0;
+  for (const dist of [60,110,178,216]) for (let i=0;i<24;i++) {
+    const angle=i*Math.PI/12;
+    h.x=f.x+Math.cos(angle)*dist; h.y=f.y+Math.sin(angle)*dist;
+    if (!g.zone.fits(h.x,h.y,h.r)) continue;
+    g.tells.length=0;
+    h.ghost=2;
+    const last = FOES.turnkey.moves.find(m=>m.id==='last')!.run(g,f);
+    for (const _ of last) {
+      const t=g.tells.find(q=>q.safe);
+      if (!t) continue;
+      const dx=t.x-h.x, dy=t.y-h.y, d=Math.hypot(dx,dy);
+      expect(g.zone.fits(t.x,t.y,14)).toBe(true);
+      expect(d-t.r+6).toBeLessThan(108*(t.dur-0.25));
+      for (let w=0;w<d-t.r+6;w+=2) {
+        const x=h.x+dx*w/d, y=h.y+dy*w/d;
+        expect(g.zone.fits(x,y,h.r)).toBe(true);
+        expect(Math.hypot(x-f.x,y-f.y)).toBeGreaterThan(f.r+h.r);
+      }
+      count++;
+      break;
+    }
+  }
+  expect(count).toBeGreaterThan(52);
 });

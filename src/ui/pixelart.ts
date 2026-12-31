@@ -96,11 +96,30 @@ function cursorMark(): string {
   return pixelURL(ctx);
 }
 
-/** 照準（マウスカーソル）。 */
-function crosshair(): string {
-  const ctx = new ImageData(22, 22);
-  for (const [x, y] of [[5, 0], [5, 1], [5, 2], [5, 8], [5, 9], [5, 10], [0, 5], [1, 5], [2, 5], [8, 5], [9, 5], [10, 5]]) px(ctx, x, y, '#e8dcc0', 2);
-  px(ctx, 5, 5, '#c8a860', 2);
+/** 通常攻撃を一打放つごとに、照準の上の左右に金の鋲が立つ。中央の隙間と狙いは変えない。 */
+function crosshair(marks: number, body = false): string {
+  const ctx = new ImageData(30, 30);
+  const points: [number, number, string][] = [[0, 0, '#f6c466']];
+  const iron = marks === 2 ? '#ffdc8a' : '#e8dcc0';
+  for (const side of [-1, 1]) {
+    for (let d = 3; d <= 5; d++) {
+      points.push([side * d, 0, iron], [0, side * d, iron]);
+    }
+    // 下に一対の鉤。連撃の鋲と位置も形も分け、体の輪郭と中央の金の点を残す。
+    if (body) points.push([side*5, 3, '#76d5ff'], [side*5, 4, '#9ae8ff'], [side*4, 4, '#c6f7ff'], [side*3, 4, '#76d5ff']);
+    if (marks >= (side < 0 ? 1 : 2)) {
+      const x = 4 * side;
+      points.push([x, -5, '#fff0ae'], [x - 1, -4, '#ffcb58'], [x + 1, -4, '#ffcb58'],
+        [x, -3, '#cf7e2e'], [x, -4, '#fff8dc']);
+    }
+  }
+  // 薄い霧や雪、白い骨の上でも見えるよう、外側の 1 ピクセルを墨で囲う。
+  for (const [x, y] of points) {
+    for (let dx = 0; dx < 4; dx++) for (let dy = 0; dy < 4; dy++) {
+      px(ctx, 13 + x * 2 + dx, 13 + y * 2 + dy, '#261b16');
+    }
+  }
+  for (const [x, y, col] of points) px(ctx, 7 + x, 7 + y, col, 2);
   return pixelURL(ctx);
 }
 
@@ -114,11 +133,14 @@ export function installPixelArt(): void {
   put('dock', dock().url()); put('boss-l', bossCap(false).url()); put('boss-r', bossCap(true).url());
   put('icon-cursor', cursorMark());
   // カーソルは 2 倍で出す（ブラウザのカーソルは拡大されないため、自前で大きく描く）。
-  root.setProperty('--crosshair', `url(${crosshair()}) 11 11, crosshair`);
+  for (let marks = 0; marks <= 2; marks++) {
+    root.setProperty(`--crosshair${marks || ''}`, `url(${crosshair(marks)}) 15 15, crosshair`);
+    root.setProperty(`--aimed${marks || ''}`, `url(${crosshair(marks, true)}) 15 15, crosshair`);
+  }
 }
 
-/** 画面の大きさから UI の拡大率（整数）を決める。 */
+/** 小さい文字を残したまま 720p と 900p の間で急に倍にしない。 */
 export function uiScale(): number {
   // 760×420 を UI の 1 倍の画面とみなす（900p で 2 倍、1440p で 3 倍）。
-  return Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / 760, window.innerHeight / 420))));
+  return Math.max(1, Math.min(4, Math.floor(2 * Math.min(window.innerWidth / 760, window.innerHeight / 420)) / 2));
 }

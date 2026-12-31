@@ -1,17 +1,24 @@
 // 探索場所の組み立て。場所ごとの定義（gen/sites/*）が、手で決めた部屋のつながりと、段階ごとの物・敵・仕掛けを持つ。
 // 同じ場所でも、始めたゲームごとに左右・上下の反転と縁の揺れ、物と敵の細かな位置が変わる。
+import { orientation } from './orientation';
 import { dressLand } from './land';
-import { freeStuck } from './land/compose';
+import { layOutChests, layOutNotes } from './land/reading';
+import { freeStuck, verge } from './land/compose';
+import { belonging, type Belonging } from '../land/belongings';
+import { testimony } from '../land/testimony';
 import { local } from '../land/common';
 import { Rng, valueNoise } from '../../core/rng';
-import { WORLD_W, WORLD_H, CELL, GRID_W, BRAZIER_FIRE_Z } from '../../game/constants';
-import { Zone, type Prop, type Pack, FREE, SOLID, WATERY, SHUT } from '../zone';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, BRAZIER_FIRE_Z } from '../../game/constants';
+import { Zone, type Prop, type Pack, type Spot, FREE as FREE_, SOLID as SOLID_, WATERY, SHUT as SHUT_ } from '../zone';
 import { Carver, plainGround, bridgeCells, GROUND_OF, type Barrier, type Pt } from './carve';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../terrain';
-import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, G_DEEP, fieldNoise, FIELD_AT } from '../surface';
+import { G_ROAD, G_OLDROAD, G_PAVE, G_GRAVE, G_RUIN, G_ROCK, G_VILLAGE, G_BRIDGE, G_WATER, G_HOLY, G_FOREST, G_SWAMP, G_GRASS, G_FIELD, G_WASTE, G_BATTLE, G_TILLED, G_DEEP as G_DEEP_, fieldNoise, FIELD_AT } from '../surface';
+const GRID_W = GRID_W_, CELL = CELL_, SOLID = SOLID_, FREE = FREE_, SHUT = SHUT_, G_DEEP = G_DEEP_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
 
 export interface SiteDef {
   id: string;
+  /** 手記のキーに区画名を持たない場所でも、読んだ土地を手帳に記せるようにする。 */
+  notes?: readonly string[];
   name: string;
   land: string;
   level: number;
@@ -49,7 +56,7 @@ export interface SiteDef {
 }
 
 /** 場面の小物の番号（src/art/scatter.ts の RELIC と同じ並び）。 */
-export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, spear: 6, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, ashbed: 15, charbeam: 16, emptysack: 18 } as const;
+export const RELICS = { remains: 0, sword: 1, helm: 2, crow: 3, spear: 6, wheel: 8, sack: 9, bouquet: 10, candles: 11, flowers: 12, blackwater: 13, ashbed: 15, charbeam: 16, emptysack: 18, starflower: 19 } as const;
 
 export class Build {
   readonly rng: Rng;
@@ -68,10 +75,12 @@ export class Build {
   readonly land: string | undefined;
 
   constructor(readonly z: Zone, readonly def: Pick<SiteDef, 'stages' | 'biome'> & Partial<Pick<SiteDef, 'id' | 'land'>>, flip = true) {
-    this.rng = new Rng(z.seed ^ 0x51f7);
+    const { rng, fx, fy } = orientation(z.seed, flip);
+    this.rng = rng; this.fx = fx; this.fy = fy;
     this.c = new Carver(z, this.rng);
-    this.land = def.land === 'home' ? def.id : def.land; this.c.land = this.land;
-    this.fx = flip && this.rng.chance(0.5); this.fy = flip && this.rng.chance(0.5);
+    // 聖都へ向かう出発地は高地だが、門や火鉢は中の町と同じ職人が作ったもの。
+    this.land = def.land === 'home' || def.id === 'city' ? def.id : def.land;
+    this.c.land = this.land;
   }
 
   /** 定義の座標を、反転した区画の座標へ。 */
@@ -133,21 +142,33 @@ export class Build {
     return this.pack(p, foes, o);
   }
 
-  spot(kind: string, at: Pt, label: string, o: { id?: string; r?: number; data?: string; look?: [string, number, number]; when?: string; unless?: string } = {}): string {
+  spot(kind: string, at: Pt, label: string, o: Partial<Omit<Spot, 'kind' | 'x' | 'y' | 'label'>> = {}): string {
     const id = o.id ?? this.name();
-    this.z.spots.push({ id, kind, x: at.x, y: at.y, r: o.r ?? 26, label, ...(o.data !== undefined ? { data: o.data } : {}), ...(o.look ? { look: [o.look[0], this.own(o.look[0], o.look[1]), o.look[2]] } : {}), ...(o.when ? { when: o.when } : {}), ...(o.unless ? { unless: o.unless } : {}) });
+    const spot: Spot = { id, kind, x: at.x, y: at.y, r: o.r ?? 26, label };
+    if (o.data !== undefined) spot.data = o.data;
+    if (o.when) spot.when = o.when;
+    if (o.unless) spot.unless = o.unless;
+    for (const key of ['look', 'before', 'after', 'other'] as const) {
+      const art = o[key];
+      if (art) spot[key] = [art[0], this.own(art[0], art[1]), art[2]];
+    }
+    this.z.spots.push(spot);
     return id;
   }
   /** 宝の櫃。tier が高いほど良い物が入る。 */
   chest(at: string | Pt, tier = 1, o: { when?: string; id?: string } = {}): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.55, 0.92, 14) : at;
     this.spot('chest', p, '櫃を開ける', { data: String(tier), look: ['chest', tier > 1 ? 1 : 0, this.rng.range(-0.4, 0.4)], ...o });
-    this.z.disc(p.x, p.y, 7, 1);
+  }
+  keep(id: Belonging, p: Pt): void {
+    const { label, look, after } = belonging(id);
+    this.spot('keep', p, label, { id, data: id, look, after });
   }
   /** 言い残し。data は story.ts の文の名前。 */
-  note(at: string | Pt, id: string, look: [string, number, number] = ['relic', RELICS.remains, 0]): void {
+  note(at: string | Pt, id: string): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.5, 0.9, 10) : at;
-    this.spot('note', p, '調べる', { data: id, look });
+    const { label, look } = testimony(id, this.fx, this.fy);
+    this.spot('note', p, label, { data: id, look });
   }
   pots(at: string | Pt, n: number, spread = 26): void {
     const p = typeof at === 'string' ? this.spotIn(at, 0.6, 0.95, 10) : at;
@@ -204,7 +225,7 @@ export class Build {
   /** 前哨：灯すと、門から行き来できる。guard の群れを倒すまで灯せない。 */
   post(at: Pt, guard?: readonly string[]): void {
     const p = this.z.near(at.x, at.y, 14);
-    this.z.put('wayshrine', 0, p.x, p.y - 16, 0);
+    this.z.put('wayshrine', 1, p.x, p.y - 16, 0);
     this.z.marks.set('post', { x: p.x, y: p.y + 26 });
     this.spot('post', { x: p.x, y: p.y }, '灯をともす', { id: 'post', data: this.z.id, r: 32 });
     this.clear.push({ x: p.x, y: p.y, r: 70 });
@@ -218,7 +239,7 @@ export class Build {
       this.face(o.kind ?? 'house', o.v?.() ?? this.rng.int(0, 6), { x, y }, a + Math.PI, o.ruin ? { ruin: o.ruin * this.rng.range(0.4, 1) } : {});
     }
   }
-  nearRoad(x: number, y: number, r: number): boolean { for (const l of this.links.values()) for (const q of l) if (Math.hypot(q.x - x, q.y - y) < r) return true; return false; }
+  nearRoad(x: number, y: number, r: number): boolean { for (const l of this.links.values()) for (const q of l) if ((q.x - x) ** 2 + (q.y - y) ** 2 < r * r) return true; return false; }
   /** 畑：畝の向きを揃えた区画。hedge なら生け垣で囲む。 */
   field(x: number, y: number, w: number, h: number, rot: number, hedge = false): void {
     const c = Math.cos(rot), s = Math.sin(rot), g = this.z.ground;
@@ -262,22 +283,22 @@ export function dress(z: Zone, c: Carver, k = 1, far = 60): void {
 }
 
 /** 場所の目玉になる物。道が通らない時も、ほかの物を退けてだめだった時だけ退ける。 */
-const KEEP = new Set(['landmark', 'townmark', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
+const KEEP = new Set(['remnantset', 'landmark', 'townmark', 'millwheel', 'belltower', 'markethall', 'woodchapel', 'oratory', 'cryptgate', 'lychgate', 'fountain', 'watchtower', 'altar', 'well']);
 
 /**
  * 部屋どうしの道を塞いでしまった物を退ける。飾りの置き方しだいで、奥へ行けない区画を作らないための守り。
  * 道は部屋の中心どうしを結ぶので、線に掛かるだけで退けると、中心に据えた館や吊り台がいつも消える。脇を回れるなら残す。
  */
 function clearLinks(b: Build): void {
-  const { z } = b, { nav } = z, { open } = b.c, shut = nav.slice(), gate = new Set<number>(), fires = new Set(z.props.filter((p) => p.kind === 'brazier').map((p) => `${p.x},${p.y}`));
+  const { z } = b, { nav } = z, { open } = b.c, shut = nav.slice(), gate = new Uint8Array(nav.length), fires = new Set(z.props.filter((p) => p.kind === 'brazier').map((p) => `${p.x},${p.y}`));
   const pass = (p: Prop): boolean => !!p.tag || p.kind === 'citygate';
   const block = (gates: boolean): void => { for (const p of z.props) if (pass(p) === gates && p.kind !== 'tree') z.block(p, SOLID); };
   // 奥の門は仕掛けで開き、大門は真ん中を通り抜けるので、どちらも無い物として確かめる（門の帯の印 SHUT は、開くまで残す）。
   for (const p of z.props) if (pass(p)) z.block(p, FREE);
   block(false);
-  for (let k = 0; k < nav.length; k++) if (shut[k] === SOLID && nav[k] === FREE) gate.add(k);
+  for (let k = 0; k < nav.length; k++) if (shut[k] === SOLID && nav[k] === FREE) gate[k] = 1;
   nav.set(shut);
-  const free = (k: number): boolean => open[k] === 1 && (nav[k] === FREE || nav[k] === SHUT || gate.has(k));
+  const free = (k: number): boolean => open[k] === 1 && (nav[k] === FREE || nav[k] === SHUT || gate[k] === 1);
   const take = (gone: readonly Prop[]): void => {
     const set = new Set(gone);
     for (let i = z.props.length - 1; i >= 0; i--) if (set.has(z.props[i])) z.props.splice(i, 1);
@@ -291,17 +312,30 @@ function clearLinks(b: Build): void {
     if (gone.length) take(gone);
     return gone;
   };
+  // 部屋が重なる道も、歩ける幅は道ごとに調べる。前の道の探索跡は番号で見分けて、一帯を何度も消さずに済ませる。
+  const near = new Uint16Array(nav.length), seen = new Uint16Array(nav.length), steps = [1, -1, GRID_W, -GRID_W], stack: number[] = [];
+  let link = 0, walk = 0;
   for (const [id, l] of b.links) {
-    const [a, e] = id.split('>').map((n) => b.stage(n)), near = linkCells(z, l, a, e);
+    const [a, e] = id.split('>').map((n) => b.stage(n));
+    linkCells(z, l, a, e, near, ++link);
     // 体が通る幅（3 マス）で、部屋から部屋へ、この二部屋と間の道の中だけを通って行けるか。遠回りでつながるのは、近道が塞がったのと同じ。
     // 幅は、退けられる物との間だけで見る。橋の両脇の水や部屋の縁は、何を退けても広がらない。
-    const clear = (k: number): boolean => !open[k] || nav[k] !== SOLID || gate.has(k);
-    const wide = (k: number): boolean => near.has(k) && free(k) && clear(k + 1) && clear(k - 1) && clear(k + GRID_W) && clear(k - GRID_W);
+    const clear = (k: number): boolean => !open[k] || nav[k] !== SOLID || gate[k] === 1;
+    const wide = (k: number): boolean => near[k] === link && free(k) && clear(k + 1) && clear(k - 1) && clear(k + GRID_W) && clear(k - GRID_W);
     const through = (): boolean => {
       const from = nearest(z, a, wide), to = nearest(z, e, wide);
       if (from < 0 || to < 0) return false;
-      const seen = new Set([from]), stack = [from];
-      while (stack.length) { const k = stack.pop()!; if (k === to) return true; for (const d of [1, -1, GRID_W, -GRID_W]) { const n = k + d; if (!seen.has(n) && wide(n)) { seen.add(n); stack.push(n); } } }
+      stack.length = 0; stack.push(from); seen[from] = ++walk;
+      while (stack.length) {
+        const k = stack.pop()!;
+        if (k === to) return true;
+        for (const d of steps) {
+          const n = k + d;
+          if (seen[n] === walk || near[n] !== link) continue;
+          seen[n] = walk;
+          if (wide(n)) stack.push(n);
+        }
+      }
       return false;
     };
     if (through()) continue;
@@ -327,12 +361,17 @@ function blocked(z: Zone, l: readonly Pt[], open: Uint8Array): Set<number> {
 }
 
 /** 二つの部屋と、その間の道のマス。 */
-function linkCells(z: Zone, l: readonly Pt[], a: Pt & { r: number }, e: Pt & { r: number }): Set<number> {
-  const out = new Set<number>();
-  const disc = (x: number, y: number, r: number): void => { for (let dy = -r; dy <= r; dy += CELL) for (let dx = -r; dx <= r; dx += CELL) if (dx * dx + dy * dy <= r * r) out.add(z.cellOf(x + dx, y + dy)); };
+function linkCells(z: Zone, l: readonly Pt[], a: Pt & { r: number }, e: Pt & { r: number }, out: Uint16Array, link: number): void {
+  const disc = (x: number, y: number, r: number): void => {
+    for (let dy = -r; dy <= r; dy += CELL) {
+      // 測る起点は円に外接する四角の左上。世界のマスの中心に丸め直すと、道の際の通れる幅が変わる。
+      const half = Math.sqrt(Math.max(0, r * r - dy * dy));
+      const left = Math.ceil((r - half) / CELL), right = Math.floor((r + half) / CELL);
+      if (left <= right) out.fill(link, z.cellOf(x + (CELL * left - r), y + dy), z.cellOf(x + (CELL * right - r), y + dy) + 1);
+    }
+  };
   for (const s of [a, e]) disc(s.x, s.y, s.r * 1.2);
   for (const p of l) disc(p.x, p.y, 80);
-  return out;
 }
 
 /** p に最も近い、条件を満たすマス。なければ -1。 */
@@ -392,16 +431,17 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   for (const [a, e, w, bend] of def.links) b.links.set(`${a}>${e}`, c.path(b.stage(a), b.stage(e), w ?? 60, bend ?? 0.14));
   c.measure();
   z.terrain.biome.fill(def.biome);
-  const plain = plainGround(z, def.biome);
-  c.paint((x, y) => plain(x, y));
+  if (def.biome === B_FARM) c.paint(plainGround(z, def.biome));
+  else z.ground.fill(GROUND_OF[def.biome]);
   for (const [id, k, bio] of def.regions ?? []) region(b, id, k, bio);
   if (def.barrier === 'water') c.flood();
-  else if (def.barrier === 'cliff') { c.cliffs(); z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
-  else { z.terrain.h.fill(0.4); if (def.ponds) c.dig(def.ponds(b)); else z.water.build([], [], z.terrain.h, new Int32Array(z.terrain.h.length)); }
+  else if (def.barrier === 'cliff') c.cliffs();
+  else { z.terrain.h.fill(0.4); if (def.ponds) c.dig(def.ponds(b)); }
   // 地下は、掘っていない所を暗い岩の塊にして、床の形を読ませる。壁の線は開けた所の縁より 12 外を通る（Carver.cliffs）。
   if (def.floor !== undefined) for (let k = 0; k < z.ground.length; k++) z.ground[k] = c.open[k] || c.sd[k] < 14 ? def.floor : G_DEEP;
   if (def.river) river(b, def);
-  z.wet();
+  if (!z.rivers.length && !z.lakes.length) z.water.build([], [], z.terrain.h, new Int32Array(0));
+  else z.wet();
   c.shut();
   for (const [a, e] of def.links) c.road(b.link(a, e), 15, def.road ?? G_OLDROAD);
   def.ground?.(b);
@@ -414,14 +454,17 @@ export function buildSite(def: SiteDef, seed: number): Zone {
   else if (def.barrier === 'cliff') c.rubble(0.13);
   else if (def.barrier === 'town') { c.town(330, b.halls); c.rubble(0.03, ['rubble']); }
   else swampEdge(z, c);
+  verge(b);
   if (!def.indoor && def.barrier !== 'town') c.groves(0.5, [...b.clear, ...z.spots.map((s) => ({ x: s.x, y: s.y, r: 44 }))], biome);
   clearLinks(b);
   dress(z, c, 1, 60);
   const start = z.marks.get('in') ?? [...z.marks.values()][0];
   const at = z.near(start.x, start.y, 7);
   z.marks.set('in', at);
+  layOutChests(z);
   freeStuck(b, at);
   c.reach(at);
+  layOutNotes(z);
   return z;
 }
 

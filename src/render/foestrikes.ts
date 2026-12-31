@@ -1,5 +1,7 @@
 // 敵と主の、力で打つ大技の当たりの絵。主人公の祈り（金の灯・白い花）と取り違えないよう、煤けた蝋・泥水・焼け跡で描く。
 // 予兆（omens.ts）で地に置いた物が、そのまま噴き上がる形にして、兆しと当たりを一続きに見せる。
+import { installFragments } from './fragments';
+import { BLADE_FAN } from '../game/constants';
 import { GLOW, Sheet, dith, noise, rand, type P3 } from './cels';
 import { BONE, EARTH, FIRE, SMOKE, STRIKES, WOOD, cracks, dust, rocks, spray, turned, type Strike } from './strikes';
 
@@ -69,6 +71,30 @@ export const FOE_STRIKES: Record<string, Strike> = {
   waxline: { n: 7, fps: 14, turn: 64, reach: (r) => r + 10, up: 34, ahead: 16, light: [[214, 200, 235], 0.1],
     ground(s, _f, r) { const m = Math.round(r / 13); for (let i = 0; i < m; i++) { const x = 10 + ((i + 0.5) / m) * (r - 10); if (rand(i, 11) < 0.2) continue; s.stroke([{ p: [x - 6 - 5 * rand(i, 12), (rand(i, 3) - 0.5) * 12, 0], w: 1.6 }, { p: [x, (rand(i, 4) - 0.5) * 12, 0], w: 5 + 7 * rand(i, 5) }, { p: [x + 5 + 5 * rand(i, 13), (rand(i, 6) - 0.5) * 12, 0], w: 1.6 }], (_t, e) => (e > 0.76 ? 0x17131a : e > 0.5 ? TALLOW[3] : TALLOW[2])); } },
     air(s, f, r) { const m = Math.round(r / 12), c = s.c; along(s, m, (i) => { const x = 12 + ((i + 0.5) / m) * (r - 12), t = f - (i / m) * 0.9; if (t < 0) return; const y = (rand(i, 7) - 0.5) * 13, h = (9 + 15 * rand(i, 8)) * at4(Math.floor(t), [0.75, 1.05, 1, 0.8, 0.55, 0.35]); gush(s, x, y, h, 4 + 2.4 * rand(i, 9), (rand(i, 10) - 0.5) * 7 + c * 2, i); if (t < 3 && i % 3 === 0) s.tongue([x, y, h], 7 - t * 1.6, 4.4, GUTTER, rand(i, f)); if (t > 1 && i % 4 === 1) s.puff([x, y, h + 4 + t * 3], 4 + t * 0.7, SMOKE, 0.7 - t * 0.1, i); }); } },
+  // 水を伝う。向かい合う二筋の間に、最初の一瞬だけ芯が通り、両岸の泡が一拍遅れて弾ける。
+  discharge: { n:5,fps:24,turn:64,reach:r=>r+12,up:20,down:6,ahead:20,
+    air(s,f,r) {
+      const n=Math.max(1,Math.ceil(r/12));
+      let p:P3=[0,0,8];
+      for (let i=1;i<=n;i++) {
+        const d=r*i/n, y=12*(rand(i,f,42)-0.5), h=2+rand(i,f)*4;
+        const end:P3=[d,y,h];
+        if (f<2 || f<4 && rand(i,f,19)>0.64) {
+          s.line(p,end,0x162935,0,4);
+          s.line(p,end,f===0?0xe5f4da:0x8bbcbb,0.84,f===0?2:1);
+        }
+        if (i%2===f%2) {
+          const side=i%4<2?1:-1, tip:P3=[d,side*(16+rand(i,f)*6),2];
+          const fork:P3=[d-10,side*12,h];
+          if(f<3){s.line(p,fork,0x74aab2,0.54,1);s.line(fork,tip,0xb9ddce,0.78,1);}
+          if(f>=1) {
+            s.put([d,tip[1],f*1.6],f===4?MURK[1]:MURK[0],0.72,2,1);
+            s.put([d+2,tip[1]+1,3],MURK[2],0.3,3,2);
+          }
+        }
+        p=end;
+      }
+    } },
   // 薙ぐ光：煮えた蝋の流れ。煤の縁が付き、下へ垂れ続ける
   waxray: { n: 3, fps: 20, turn: 64, reach: (r) => r + 6, up: 24, down: 4, ahead: 20,
     air(s, f, r) {
@@ -119,6 +145,39 @@ export const FOE_STRIKES: Record<string, Strike> = {
   swords: { n: 8, fps: 14, turn: 64, reach: (r) => r + 10, up: 44, ahead: 14,
     ground(s, f, r) { const m = Math.round(r / 15); for (let i = 0; i < m; i++) { const x = 8 + ((i + 0.5) / m) * (r - 8); if (i / m > at4(f, [0.6, 1])) continue; s.stroke([{ p: [x - 9, (rand(i, 3) - 0.5) * 9, 0], w: 1.4 }, { p: [x, (rand(i, 4) - 0.5) * 9, 0], w: 5 }, { p: [x + 9, (rand(i, 6) - 0.5) * 9, 0], w: 1.4 }], (_t, e) => (e > 0.7 ? EARTH[1] : 0x0e0b08)); } },
     air(s, f, r) { const m = Math.round(r / 11); along(s, m, (i) => { const x = 12 + ((i + 0.5) / m) * (r - 12), t = Math.floor(f - (i / m) * 1.8); if (t < 0) return; const y = (rand(i, 7) - 0.5) * 15, h = (16 + 16 * rand(i, 8)) * at4(t, [0.7, 1.08, 1, 1, 0.8, 0.45, 0.2]), a = (rand(i, 10) - 0.5) * 12; blade(s, [x, y, 0], [x + a + s.c * 3, y, h], 2.4 + rand(i, 9), i, false); if (t < 3 && i % 2) s.puff([x, y, 2 + t * 2], 4 + t, EARTH, 0.8 - t * 0.2, i); }); } },
+  // 腰を起こす反動で、背負った剣が扇状に滑り出る。外側の二本から順に地面に刺さる。
+  bladefan: { n: 7, fps: 17, turn: 32, reach: r => r + 10, up: 44,
+    ground(s, f, r) {
+      for (let i = 0; i < 11; i++) {
+        const a = (i-5)*BLADE_FAN/11, u = Math.cos(a), v = Math.sin(a);
+        const reach = r * (i%2 ? 0.69 : 0.91);
+        for (const d of [0.56,0.95]) {
+          const x = reach*d;
+          if (f + d*2 > 7 || x > (0.55 + f*0.25)*r) continue;
+          s.stroke([-17,0,9].map(t => ({ p: [(x+t)*u,(x+t)*v,0] as P3, w:t?1:4 })),(_t,e) => e > 0.62 ? EARTH[1] : INK);
+        }
+      }
+    },
+    air(s, f, r) {
+      const indices = Array.from({length:11}, (_,i) => {
+        const a = (i-5)*BLADE_FAN/11, u = Math.cos(a), v = Math.sin(a);
+        return {u,v,i,depth:u*s.s+v*s.c};
+      });
+      for (const {u,v,i} of indices.sort((a,b) => a.depth-b.depth)) {
+        const travel = f + Math.abs(i-5)*0.17, k = Math.min(1,travel*0.31);
+        const reach = r * (i%2 ? 0.69 : 0.91), d = 44 + (reach-44)*k;
+        const h = Math.max(0,1-(travel-4)*0.39);
+        if (!h) continue;
+        const drop = 18*(1-k) + Math.sin(k*Math.PI)*8, len = 28 + (i%4)*3;
+        const x = d*u, y = d*v, ox = x - len*u*h, oy = y - len*v*h, z = (drop+17*k)*h;
+        blade(s,[ox,oy,z],[x,y,drop],2.4+i%2*0.6,i);
+        if (i%3!==1) {
+          s.stroke([{p:[ox,oy,z],w:0.9},{p:[ox-4*v,oy+4*u,z+4],w:0.9}],0x52372a);
+          s.put([ox-5*v,oy+5*u,z+5],0xdabd88,0,3);
+        }
+        if (travel>3 && travel<5) s.puff([x,y,4],6,EARTH,0.52,i);
+      }
+    } },
   // まわりの剣が、切っ先を中へ向けて一斉に飛び込む
   swordring: { n: 7, fps: 16, turn: 1, reach: (r) => r + 14, up: 40, seeds: 2,
     ground(s, f, r, q) { back(Math.round(r / 7), (i) => { const a = i * 2.39996 + q, d = r * Math.sqrt(0.2 + 0.78 * rand(i, q, 3)); return { x: Math.cos(a) * d, y: Math.sin(a) * d }; }, (x, y, i) => { if (rand(i, 4) < f * 0.1) return; const a = Math.atan2(y, x); s.stroke([{ p: [x, y, 0], w: 0.8 }, { p: [x - Math.cos(a) * 9, y - Math.sin(a) * 9, 0], w: 3.4 }, { p: [x - Math.cos(a) * 20, y - Math.sin(a) * 20, 0], w: 0.8 }], (_t, e) => (e > 0.7 ? EARTH[1] : 0x120d09)); }); },
@@ -185,4 +244,4 @@ Object.assign(STRIKES, {
       const k = at4(f - 2, [0.8, 1, 0.9, 0.7, 0.45, 0.22]); strewn(Math.round(r / 2.8), r * 0.92 * at4(f - 2, [0.6, 0.9, 1]), q, (x, y, _a, i) => s.tongue([x, y, 0], (7 + 13 * rand(i, q)) * k, 6, GUTTER, rand(i, f), x * 0.004)); rocks(s, 8, r * 0.1, r, 22, 0.05 + (f - 2) * 0.17, q, IR, 2.6); for (let i = 0; i < 7; i++) { const a = i * 0.9 + q, d = r * (0.2 + 0.16 * (f - 2)), z = 18 * Math.sin(Math.min(3.1, 0.6 + (f - 2) * 0.55)); s.blade([Math.cos(a) * d, Math.sin(a) * d, z], [Math.cos(a) * d + 4, Math.sin(a) * d, z + 5], (t) => 2 * (1 - t) + 0.4, (_t, v) => (v < 0 ? 0xd8d2ea : 0x7c7098)); }
     } },
 } satisfies Record<string, Strike>);
-Object.assign(STRIKES, FOE_STRIKES);
+Object.assign(STRIKES, FOE_STRIKES, installFragments());

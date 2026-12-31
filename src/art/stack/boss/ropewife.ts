@@ -34,7 +34,7 @@ function pose(p: string, f: number): Pull {
 }
 
 export const ROPEWIFE: BossArt = {
-  r: 2.05, half: 34, height: 66, mats, n: { walk: 4, attack: 4, sweep: 4, grab: 4, guard: 2, rise: 2, stagger: 2, down: 1 }, laid: 26,
+  r: 2.05, half: 34, height: 66, span: { attack: 37, grab: 38 }, mats, n: { walk: 4, attack: 4, sweep: 4, grab: 4, guard: 2, rise: 2, stagger: 2, down: 3 }, laid: 26,
   make(m, p, f) {
     const { g, whip, loop, turn, swing } = pose(p, f), b = new Body(m, g, { hip: 15.4, waist: 20, sho: 30.6, head: 35, wide: 5.6 });
     const twist3 = (i: number): number => [HEMP, HEMP2, HEMPD][i % 3], thin = (i: number): number => (i % 2 ? HEMP : HEMPD);

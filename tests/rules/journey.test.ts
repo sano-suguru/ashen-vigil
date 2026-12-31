@@ -7,17 +7,18 @@ import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { act, arena, run } from '../helpers/game';
 import { bindBoss, buryBoss, choose, deepen, onBossDead, settleNamed, spotShown, talk, usablePortal, useSpot } from '../../src/game/spots';
-import { hitFoe } from '../../src/game/combat';
+import { mechOf } from '../../src/game/mechanisms';
+import { Flow } from '../../src/game/flow';
 import { makeFoe } from '../../src/game/foe-ai';
 import { HORDES } from '../../src/game/hordes';
 import { loadGame, saveGame } from '../../src/game/save';
 import { addStruct, scrap } from '../../src/game/base';
 import { WALLED } from '../../src/world/zone';
-import { MODS } from '../../src/game/mods';
+import { setSkill } from '../../src/game/learn';
 import { buy, purse, wares, forge, temper, change, forgeCost, commission, commissions } from '../../src/game/craft';
 import { NOTES, PEOPLE } from '../../src/game/story';
 import { LANDS } from '../../src/game/places';
-import { BYWAY_LIST, type Trick } from '../../src/world/gen/sites/byway';
+import { BYWAY_LIST, PLANS } from '../../src/world/gen/sites/byway';
 import { DEEP_LIST, MID_LIST } from '../../src/world/gen/sites/deep';
 
 const at = (zone: string): Game => { const g = new Game({ seed: 11 }); g.enter('home'); if (zone !== 'home') g.enter(zone); return g; };
@@ -76,42 +77,88 @@ test('鍛冶場では、狙った効果が必ず付き、名のある品も選�
   g.store.iron = 0; expect(forge(g, 'sword', 'fire')).toBeNull(); expect(forgeCost(g).iron).toBeGreaterThan(0);
 });
 
-test('能力と変化は、いつでも代わりなしに選び直せる', () => { const g = arena(); g.mods.add('wide'); g.skillBar[0]!.mods = ['wide']; g.refresh(); g.skillBar[0]!.mods = []; g.refresh(); expect(g.mods.has('wide')).toBe(true); expect(Object.keys(MODS).length).toBeGreaterThan(15); run(g, 1, act()); });
-
-test.each(DEEP_LIST)('$id：奥の階へは、上の主を倒し、途中の階の番を倒すまで下りられない', (d) => {
-  const m = MID_LIST.find((q) => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find((q) => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
-  expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some((q) => q.boss === boss), d.id).toBe(true);
-  g.flags[`slain:${boss}`] = 1; expect(usablePortal(g, p), d.id).toBe('');
-  g.enter(m.id); const q = g.zone.portals.find((o) => o.to === d.id)!; expect(usablePortal(g, q), m.id).not.toBe('');
-  const i = g.zone.packs.findIndex((o) => o.guard === `${m.id}/guard`); g.foes = []; for (const f of g.spawnPack(i)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
-  expect(usablePortal(g, q), m.id).toBe(''); g.enter(d.id); expect(g.zone.portals[0].to).toBe(m.id);
+test('技は自由に選び直せる。細工は装備を外すと消え、別の武器に残らない', () => {
+  const g = arena(), original = g.gear.weapon!;
+  const sword = { ...original, id: 0, virtues: ['reflect'] };
+  g.addItem(sword); g.equip(sword);
+  setSkill(g, 0, 'smite'); setSkill(g, 0, 'lunge');
+  expect(g.skillBar[0]).toEqual({ id: 'lunge' });
+  expect(g.flag('v.reflect')).toBe(1);
+  g.equip(original); expect(g.flag('v.reflect')).toBe(0);
+  g.equip(sword); expect(g.flag('v.reflect')).toBe(1);
+  expect(g.store.dust).toBe(6);
+  run(g, 1, act());
 });
 
-test('奥の階では、立ち止まっていると傷を負う', () => {
-  for (const d of DEEP_LIST) {
-    const g = at(d.id), z = g.zone.mark('z'); g.foes = []; g.zone.packs.forEach((_p, i) => { (g.cleared[d.id] ??= {})[i] = g.day; });
-    g.hero.x = z.x; g.hero.y = z.y; g.hero.ghost = 0; const hp = g.hero.hp;
-    for (let i = 0; i < 900 && g.hero.hp >= hp; i++) { g.foes = []; g.boss = null; g.update(act({}, g)); }
-    expect(g.hero.hp, d.id).toBeLessThan(hp);
-  }
-});
-
-/** 仕掛けを、書いてある通りに解く。 */
-const SOLVE: Record<Trick, (g: Game) => void> = {
-  pulls: (g) => { for (const i of [0, 1, 2]) press(g, i); },
-  lamps: (g) => { for (const i of [0, 1, 2, 3]) press(g, i); },
-  graves: (g) => { for (const i of [0, 1, 2, 3]) if (!g.flags[`${g.zone.id}/open`]) press(g, i); },
-  wards: (g) => { for (const f of [...g.foes]) if (g.zone.packs[f.pack - 1]?.guard) { f.immune = 0; f.hidden = false; hitFoe(g, f, { dmg: 1e6, type: 'blunt' }, g.hero.x, g.hero.y); } run(g, 3); },
-  order: (g) => { for (const i of [...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST].find((b) => b.id === g.zone.id)!.order!) press(g, i); },
-  race: (g) => { for (const i of [0, 1, 2]) press(g, i); },
-  call: (g) => { press(g, 0); for (let i = 0; i < 60 * 40 && !g.flags[`${g.zone.id}/open`]; i++) { g.foes = []; g.hero.ghost = 1; g.hero.hp = g.stats.hp; g.update(act({}, g)); } },
+const press = (g: Game, id: string): void => {
+  const s = g.zone.spots.find(q => q.id === id)!;
+  expect(spotShown(g, s), id).toBe(true);
+  g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s);
 };
-const press = (g: Game, i: number): void => { const s = g.zone.spots.find((q) => q.id === `key${i}`)!; g.hero.x = s.x; g.hero.y = s.y; useSpot(g, s); };
 
-test.each([...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST])('$id：寄り道の仕掛けを解くと奥が開き、入り直しても開いたまま', (b) => {
-  const g = at(b.id), shut = g.zone.mark('bossgate'); expect(g.zone.free(shut.x, shut.y)).toBe(false);
-  SOLVE[b.trick](g); expect(g.zone.free(shut.x, shut.y)).toBe(true);
-  g.enter('home'); g.enter(b.id); const m = g.zone.mark('bossgate'); expect(g.zone.free(m.x, m.y)).toBe(true);
+test.each(DEEP_LIST)('$id：上の主を倒すと中層へ進める。下り方は中層の構造に従う', (d) => {
+  const m = MID_LIST.find(q => q.up === d.up)!, g = at(d.up!), p = g.zone.portals.find(q => q.to === m.id)!, boss = p.need!.slice('slain:'.length);
+  expect(usablePortal(g, p), d.id).not.toBe(''); expect(g.zone.packs.some(q => q.boss === boss)).toBe(true);
+  g.flags['slain:' + boss] = 1; expect(usablePortal(g, p), d.id).toBe('');
+  g.enter(m.id);
+  const q = g.zone.portals.find(o => o.to === d.id)!, need = PLANS[m.id].stair;
+  expect(q.need).toBe(need === undefined ? 'won:' + m.id + '/guard' : need || undefined);
+  expect(!!usablePortal(g, q)).toBe(need !== '');
+  if (need === undefined) {
+    const crew = g.foes.filter(f => g.zone.packs[f.pack - 1]?.guard === m.id + '/guard');
+    expect(crew.length).toBeGreaterThan(1);
+    for (const f of crew) {
+      expect(usablePortal(g, q)).not.toBe('');
+      f.traits = []; f.state = 'dead'; g.onFoeDead(f);
+    }
+  } else if (need) press(g, { drained: 'plug', eleventh: 'hook', ticket: 'draw' }[need]!);
+  expect(usablePortal(g, q), m.id).toBe('');
+  g.travel(q); expect(g.zone.id).toBe(d.id); expect(g.zone.portals[0].to).toBe(m.id);
+  expect(g.foes.find(f => f.boss)?.boss).toBe(d.owner);
+});
+
+const routes = [...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST];
+test('全ての道筋と仕掛けに固有の定義がある', () => {
+  expect(routes.length).toBe(58);
+  expect(new Set(routes.map(b => mechOf(b.id))).size).toBe(routes.length);
+  expect(new Set(routes.map(b => JSON.stringify(PLANS[b.id].links))).size).toBe(routes.length);
+});
+
+test.each(routes)('$id：奥・両方の記録・全ての操作物に到達でき、通した道は戻っても通れる', b => {
+  const g = at(b.id), z = g.zone, plan = PLANS[b.id], entry = z.mark('in');
+  expect(mechOf(b.id)).toBeDefined();
+  expect(z.marks.has('bossgate')).toBe(!!plan.seal);
+  const flow = new Flow(false, 100000);
+  const reachable = (pt: { x: number; y: number }) => {
+    const m = z.near(pt.x, pt.y, 6, 47);
+    return flow.dist(m.x, m.y) < 65535;
+  };
+  flow.begin(z, entry.x, entry.y); flow.step(z, 1e9);
+  for (const p of z.spots) if (p.kind === 'work' || p.kind === 'handle') expect(reachable(p), p.id).toBe(true);
+  if (plan.seal) {
+    const gate = z.mark('bossgate');
+    expect(reachable(z.mark('z'))).toBe(false);
+    expect(z.free(gate.x, gate.y)).toBe(false);
+    g.foes = []; g.hero.ward = 1e6; g.hero.wardT = 100;
+    if (b.id === 'gaol') { press(g, 'brace'); run(g, 94); }
+    if (b.id === 'sheepfold') for (const id of ['a-bell', 'e-bell', 'b-bell', 'd-bell']) press(g, id);
+    if (b.id === 'singinghole') {
+      press(g, 'pitch');
+      for (let i = 0; i < 60 * 22; i++) { g.foes = []; g.update(act({}, g)); }
+    }
+    expect(z.free(gate.x, gate.y)).toBe(true);
+    flow.begin(z, entry.x, entry.y); flow.step(z, 1e9);
+  }
+  for (const p of [...z.spots, ...z.portals, ...z.packs, z.mark('z')]) expect(reachable(p), JSON.stringify(p)).toBe(true);
+  for (const data of [b.note, b.note2]) if (data) {
+    expect(z.spots.some(p => p.kind === 'note' && p.data === data)).toBe(true);
+    expect(NOTES[data].text.length).toBeGreaterThan(6);
+  }
+  g.enter('home'); g.enter(b.id);
+  const next = g.zone.mark('in'), end = g.zone.near(z.mark('z').x, z.mark('z').y, 6);
+  flow.begin(g.zone, next.x, next.y); flow.step(g.zone, 1e9);
+  expect(flow.dist(end.x, end.y)).toBeLessThan(65535);
+  if (plan.seal) { const gate = g.zone.mark('bossgate'); expect(g.zone.free(gate.x, gate.y)).toBe(true); }
 });
 
 test('土地の主の始末をつけると、早送りを見せて緑が戻る', () => {
@@ -132,7 +179,16 @@ test('深い夜へ進むと主と仕掛けは戻り、身につけた物と本�
 test('主の間から一歩出ただけでは主は癒えず、離れ続けると元へ戻る', () => {
   const g = at('gallows'), i = g.zone.packs.findIndex((p) => p.boss); if (!g.foes.some((f) => f.boss)) g.spawnPack(i);
   const f = g.foes.find((q) => q.boss)!; g.foes = [f]; f.state = 'chase'; g.boss = f; f.hp = f.max * 0.4;
-  const q = Array.from({ length: 64 }, (_, k) => ({ x: f.homeX + Math.cos(k / 10) * 640, y: f.homeY + Math.sin(k / 10) * 640 })).find((o) => g.zone.passes(o.x, o.y, 5))!, out = (n: number): void => { for (let k = 0; k < n; k++) { f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9])); g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp; g.update(act({}, g)); } };
+  const q = Array.from({ length: 64 }, (_, k) => ({ x: f.homeX + Math.cos(k / 10) * 640, y: f.homeY + Math.sin(k / 10) * 640 })).find((o) => g.zone.passes(o.x, o.y, 5))!;
+  const out = (n: number): void => {
+    for (let k = 0; k < n; k++) {
+      f.cds = Object.fromEntries(Object.keys(f.cds).map((c) => [c, 9]));
+      for (const m of f.delays.used) m.left = 9;
+      if (f.delays.recover) f.delays.recover = 9;
+      g.hero.x = q.x; g.hero.y = q.y; g.hero.hp = g.stats.hp;
+      g.update(act({}, g));
+    }
+  };
   out(120); expect(f.hp).toBeLessThan(f.max * 0.5); out(240); expect(f.hp).toBe(f.max);
 });
 
@@ -177,12 +233,13 @@ test('渡し終えた頼まれ品は、深い夜でも二つは出ない', () =>
 
 test('見張りの言葉に、遊びの側の用語が出ない', () => { for (const h of HORDES) expect(h.hint + h.sign).not.toMatch(/主人公|プレイヤー|敵/); });
 
-test('順のある印は、違えると初めからになる。順は、その場所の書き置きから読み取れる', () => {
-  for (const b of [...BYWAY_LIST, ...MID_LIST, ...DEEP_LIST].filter((q) => q.trick === 'order')) {
-    const at_ = b.order!.map((i) => NOTES[b.note].text.indexOf(b.marks![i])); expect(at_.every((v, i) => v >= 0 && (!i || v > at_[i - 1])), b.id).toBe(true);
-    const g = at(b.id), n = (): number => [0, 1, 2, 3].filter((i) => g.flags[`${b.id}/key${i}`]).length;
-    press(g, b.order![0]); expect(n()).toBe(1); press(g, b.order![2]); expect(n(), b.id).toBe(0); expect(g.flags[`${b.id}/open`]).toBeUndefined();
-  }
+test('羊囲いの鈴を間違えるとやり直し。門は開かず、逸れた犬は何度も湧かない', () => {
+  const g = at('sheepfold');
+  press(g, 'a-bell'); expect(g.flags['sheepfold/a-bell']).toBe(1);
+  press(g, 'b-bell'); expect(g.flags['sheepfold/a-bell']).toBeUndefined();
+  const n = g.foes.length;
+  press(g, 'd-bell'); expect(g.foes.length).toBe(n);
+  expect(g.flags['sheepfold/open']).toBeUndefined();
 });
 
 test('眠らぬ頼みの相手は一人だけ立ち、敵が溢れていても起き上がって片づく', () => {
@@ -197,32 +254,35 @@ test('眠らぬ頼みの相手は一人だけ立ち、敵が溢れていても�
 });
 
 test('火をつけ直しても、起きた群れは重ならない', () => {
-  const g = at('drywell'); g.foes = []; press(g, 0); const n = g.foes.length; expect(n).toBeGreaterThan(0); delete g.flags['drywell/key0']; press(g, 0); expect(g.foes.length).toBe(n);
+  const g = at('drywell'); g.foes = []; press(g, 'signal-b'); const n = g.foes.length;
+  expect(n).toBeGreaterThan(0); delete g.flags['drywell/signal-b']; press(g, 'signal-b'); expect(g.foes.length).toBe(n);
 });
 
-test('そろえる火は、間に合わなければ消える', () => {
-  const b = BYWAY_LIST.find((q) => q.trick === 'race')!, g = at(b.id); press(g, 0); press(g, 1); expect(g.flags[`${b.id}/key0`]).toBe(1);
-  for (let i = 0; i < 60 * 41; i++) { g.foes = []; g.hero.hp = g.stats.hp; g.update(act({}, g)); } expect(g.flags[`${b.id}/key0`]).toBeUndefined();
-  press(g, 2); expect(g.flags[`${b.id}/open`]).toBeUndefined();
+test('そろえる火は間に合わなければ消え、井戸の奥の櫃は開かない', () => {
+  const g = at('drywell'); press(g, 'signal-e'); press(g, 'signal-d');
+  expect(g.flags['drywell/signal-e']).toBe(1);
+  for (let i = 0; i < 60 * 41; i++) { g.foes = []; g.hero.hp = g.stats.hp; g.update(act({}, g)); }
+  expect(g.flags['drywell/signal-e']).toBeUndefined();
+  press(g, 'signal-b'); expect(g.flags['drywell/bucket']).toBeUndefined();
+  expect(spotShown(g, g.zone.spots.find(s => s.when === 'bucket')!)).toBe(false);
 });
 
 test('主のいる場所には、結末の大聖堂を除いて奥の階がある', () => {
   const up = new Set(DEEP_LIST.map((d) => d.up)); for (const l of LANDS) for (const s of l.sites) if (s !== 'cathedral') expect(up.has(s), s).toBe(true);
 });
 
-test('夜の頼まれ事は、引き受けた相手だけが夜に立ち、倒して知らせると礼があり、二度は出ない', () => {
-  for (const h of HUNTS) {
-    const g = at(h.land), stand = (): Foe | undefined => { g.hero.ghost = 1; for (let i = 0; i < 61; i++) g.update(act({}, g)); return g.foes.find((f) => f.hunt === h.id); };
-    expect(g.zone.marks.has(h.at), h.id).toBe(true); expect(g.zone.marks.get(h.at)).toBeDefined();
-    g.time = 350; expect(stand(), h.id).toBeUndefined();
-    for (let i = 0; i < 12 && !g.flags[`hunt:${h.id}`]; i++) { for (const q of HUNTS) if (g.flags[`hunt:${q.id}`]) g.flags[`won:hunt/${q.id}`] = 1; talk(g, h.by); }
-    expect(g.flags[`hunt:${h.id}`], h.id).toBe(1);
-    g.time = 100; expect(stand(), h.id).toBeUndefined(); g.time = 350;
-    const m = g.zone.mark(h.at), far = [...g.zone.marks.values()].sort((a, b) => Math.hypot(b.x - m.x, b.y - m.y) - Math.hypot(a.x - m.x, a.y - m.y))[0]; g.hero.x = far.x; g.hero.y = far.y;
-    const f = stand()!; expect(f.name).toBe(h.name); f.traits = []; f.state = 'dead'; g.onFoeDead(f); g.foes = [];
-    expect(g.flags[`won:hunt/${h.id}`]).toBe(1); for (let i = 0; i < 12 && !g.flags[`said:paid-${h.id}`]; i++) talk(g, h.by); expect(g.flags[`said:paid-${h.id}`], h.id).toBe(1);
-    expect(stand(), h.id).toBeUndefined();
-  }
+// 依頼ごとに別の世界で受注から精算まで通す。失敗時にどの人の頼みを再現すればよいか分かる。
+test.each(HUNTS)('$id：夜の頼まれ事は、引き受けた相手だけが夜に立ち、倒して知らせると礼があり、二度は出ない', h => {
+  const g = at(h.land), stand = (): Foe | undefined => { g.hero.ghost = 1; for (let i = 0; i < 61; i++) g.update(act({}, g)); return g.foes.find((f) => f.hunt === h.id); };
+  expect(g.zone.marks.has(h.at), h.id).toBe(true); expect(g.zone.marks.get(h.at)).toBeDefined();
+  g.time = 350; expect(stand(), h.id).toBeUndefined();
+  for (let i = 0; i < 12 && !g.flags[`hunt:${h.id}`]; i++) { for (const q of HUNTS) if (g.flags[`hunt:${q.id}`]) g.flags[`won:hunt/${q.id}`] = 1; talk(g, h.by); }
+  expect(g.flags[`hunt:${h.id}`], h.id).toBe(1);
+  g.time = 100; expect(stand(), h.id).toBeUndefined(); g.time = 350;
+  const m = g.zone.mark(h.at), far = [...g.zone.marks.values()].sort((a, b) => Math.hypot(b.x - m.x, b.y - m.y) - Math.hypot(a.x - m.x, a.y - m.y))[0]; g.hero.x = far.x; g.hero.y = far.y;
+  const f = stand()!; expect(f.name).toBe(h.name); f.traits = []; f.state = 'dead'; g.onFoeDead(f); g.foes = [];
+  expect(g.flags[`won:hunt/${h.id}`]).toBe(1); for (let i = 0; i < 12 && !g.flags[`said:paid-${h.id}`]; i++) talk(g, h.by); expect(g.flags[`said:paid-${h.id}`], h.id).toBe(1);
+  expect(stand(), h.id).toBeUndefined();
 });
 
 test('主を支える者を先に倒すと、主は初めから弱っていて、離れて癒えてもそこまで', () => {
@@ -235,9 +295,37 @@ test('主を支える者を先に倒すと、主は初めから弱っていて�
 });
 
 test('倒した番は、日が経っても戻らない', () => {
-  for (const id of ['gallows', 'gallowsmid', 'shutvillage']) {
+  for (const id of ['gallows', 'swordsmid', 'bridgemid', 'valleymid']) {
     const g = at(id), won = g.zone.packs.flatMap((p, i) => (p.guard?.startsWith(`${id}/`) ? [i] : [])); expect(won.length, id).toBeGreaterThan(0);
     for (const i of won) for (const f of g.foes.filter((q) => q.pack === i + 1)) { f.traits = []; f.state = 'dead'; g.onFoeDead(f); }
     g.day += 30; g.enter('home'); g.enter(id); for (const i of won) expect(g.foes.some((f) => f.pack === i + 1), id).toBe(false);
   }
+});
+
+test.each(['gallowsmid', 'shutvillage'])('%s：自分で起こした待ち伏せは30日経ってもやり直しにならない', id => {
+  const g = at(id);
+  if (id === 'gallowsmid') {
+    const p = g.zone.mark('edge'); g.hero.x = p.x; g.hero.y = p.y; run(g, 2);
+  } else {
+    press(g, 'knock'); press(g, 'shutters'); press(g, 'answer');
+  }
+  const packs = g.zone.packs.flatMap((p, i) => p.wake ? [i + 1] : []);
+  const ambush = g.foes.filter(f => packs.includes(f.pack));
+  expect(ambush.length).toBeGreaterThan(0);
+  for (const f of ambush) { f.traits = []; f.hp = 0; f.state = 'dead'; g.onFoeDead(f); }
+  g.day += 30; g.enter('home'); g.enter(id);
+  expect(g.foes.some(f => packs.includes(f.pack))).toBe(false);
+});
+
+test('聖堂から出る二つの閉じた道は、それぞれ開く条件に関わる土地を示す', () => {
+  const g = new Game({ seed: 42 });
+  g.enter('home');
+  const bog = g.zone.portals.find(p => p.to === 'marsh')!, mountain = g.zone.portals.find(p => p.to === 'high')!;
+  expect(usablePortal(g, bog)).toContain('農地と古戦場');
+  expect(usablePortal(g, mountain)).toContain('沼と森');
+  g.flags['slain:rider'] = 1;
+  expect(usablePortal(g, bog)).toBe('次の大群を退ければ道が開く');
+  expect(usablePortal(g, mountain)).toContain('沼と森');
+  g.flags['land:marsh'] = 1;
+  expect(usablePortal(g, bog)).toBe('');
 });

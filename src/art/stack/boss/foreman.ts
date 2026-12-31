@@ -20,13 +20,15 @@ function pose(p: string, f: number): Rig {
     case 'guard': return set({ handR: [-5, 8, 15], dir: [0.9, 0.05, 0.3], edge: [0, 1, 0], handL: [3, 8.4, 18], drop: 2, lean: 0.3 });
     case 'kneel': return set({ handR: [-3, 10, 13], dir: [0.04, 0.5, -0.87], edge: [1, 0, 0], handL: [2.4, 10.4, 15], kneel: true, lean: 0.62, drop: 4.4, nod: 0.5 });
     case 'stagger': return reel(f, { handR: [-9, 6, 8], dir: [-0.3, 0.9, -0.4], edge: [1, 0, 0], handL: [10, 5, 12], lean: -0.36 - f * 0.12, drop: 3 + f * 2, nod: -0.2 });
-    case 'down': return set({ handR: [-11, 0, 10], dir: [-0.3, 0.1, -0.95], edge: [0, 1, 0], handL: [11, 0, 10], lean: 0 });
+    case 'down':
+      if (f < 2) return set({ handR: [-10, f ? 2 : 7, 9], dir: [-0.58, 0.42, -0.69], edge: [1, 0, 0], handL: [7, 5, 9], kneel: !f, lean: f ? 0.07 : 0.32, drop: f ? 3.6 : 5.4 });
+      return set({ handR: [-11, 0, 10], dir: [-0.3, 0.1, -0.95], edge: [0, 1, 0], handL: [11, 0, 10], lean: 0 });
     default: { const g = set({ lean: 0.42, nod: 0.05, drop: 1.4 }); stride(g, f, 3.4, 1.8); const s = Math.sin((f / 4) * 6.2832); g.handR = [-8, 5.4 - s * 0.8, 13 - g.drop * 0.3]; g.dir = [0.62, 0.42, 0.66]; g.edge = [0.4, 0.5, -0.76]; g.handL = add(g.handR, mul(norm(g.dir), 9)); return g; }
   }
 }
 
 export const FOREMAN: BossArt = {
-  r: 2.05, half: 34, height: 56, mats, n: { walk: 4, chop: 4, slam: 4, horn: 4, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 18,
+  r: 2.05, half: 34, height: 56, mats, n: { walk: 4, chop: 4, slam: 4, horn: 4, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 18,
   make(m, p, f) {
     const g = pose(p, f), b = new Body(m, g, { hip: 11.4, waist: 14, sho: 22.6, head: 24.6, wide: 10 });
     b.legs({ thigh: 3.6, shin: 2.9, mat: SHIRT2, low: BOOT, boot: BOOT, foot: 2.9, hipX: 4 }); for (const s of [-1, 1]) { const ft = s < 0 ? g.footR : g.footL; if (!g.kneel) m.ell(s < 0 ? Part.LegR : Part.LegL, [ft[0], ft[1] + 2.4, 6.4 - g.drop * 0.3], 2.8, 2, 2.6, APRON2); }

@@ -1,3 +1,4 @@
+import { boundsOf } from './opaque';
 import { shades, type Tile } from './atlas';
 // 人物・アンデッド・動物が地面に落とす影の画像。人物はスプライトスタッキングのモデルを角度ごとに焼いたスプライト（Sprite）で描くので、
 // 影も焼いたスプライトの形から作る：人物を光に向き合う一枚の板とみなし、地面に倒す。スプライトの縦の位置は足元からの高さで、
@@ -19,25 +20,9 @@ const Q = 0.08;
 let cache = new WeakMap<Tile, Map<string, FigShadow>>();
 /** 作った影を、使った順に（古い物から捨てるため）。 */
 const order = new Map<FigShadow, { m: Map<string, FigShadow>; key: string }>();
-/** 姿ごとの、スプライトのある範囲（x0, y0, x1, y1）。空白まで倒すと、影の画像と重ねる四角が何倍にも広がる。 */
-const bounds = new WeakMap<Tile, [number, number, number, number]>();
 export function clearFigureShadows(): void {
   order.clear();
   cache = new WeakMap();
-}
-
-function boundsOf(src: Tile): [number, number, number, number] {
-  let b = bounds.get(src);
-  if (b) return b;
-  const { width: w, height: h } = src;
-
-  let x0 = w, y0 = h, x1 = 0, y1 = 0;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (src.opaque(y * w + x)) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
-  b = x1 > x0 ? [x0, y0, x1, y1] : [0, 0, 0, 0];
-  bounds.set(src, b);
-  return b;
 }
 
 /**

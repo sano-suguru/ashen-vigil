@@ -3,7 +3,8 @@
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
-import { lychgate, chest, spikes, firepot, ballista, holylamp, herbbench } from './works';
+import { lychgate, lychRoof, votive, keepsake } from './land/lych';
+import { chest, spikes, firepot, ballista, holylamp, herbbench } from './works';
 import { VoxelModel, hash3, shade, pick, MAT, matOf, withMat, LIT_PANE_HI } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, dropSack, DROP_KINDS, relic, RELIC_COUNT, reeds, wetRock, driftwood, snag, boulder } from './scatter';
@@ -11,7 +12,12 @@ import { burntHouse, burntCart, wallStub, carcass, BURNT_HOUSE_VARIANTS, WALL_ST
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
 import { herb, landmark, townmark, millWheel, ferryPier, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 import { executionPiece, EXECUTION_VARIANTS } from './execution';
+import { BELONGINGS, SACRA } from '../world/land/belongings';
+import { lostItem, saintGift } from './land/belongings';
+import { TESTIMONIES } from '../world/land/testimony';
+import { carvedNote } from './land/testimony';
 import { landPiece } from './land';
+import { dial } from './land/dials';
 import { bogtree } from './land/homes';
 import { LAND_N, type LandKind } from '../world/land';
 import { localCount } from '../world/land/common';
@@ -64,6 +70,9 @@ export type ModelName =
   | 'pot'
   | 'crate'
   | 'drop'
+  | 'testimony'
+  | 'belonging'
+  | 'offering'
   | 'relic'
   | 'keepsword'
   | 'bridge'
@@ -93,7 +102,7 @@ export type ModelName =
   | 'colonnade'
   | 'wayshrine'
   | 'pyre'
-  | 'lychgate'
+  | 'lychgate' | 'lychroof' | 'votive' | 'keepsake'
   | 'chest'
   | 'spikes'
   | 'firepot'
@@ -108,7 +117,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 20,
   woodchapel: 1,
   shrine: 1,
-  handcart: 1,
+  handcart: 2,
   house: 7,
   storehouse: 1,
   well: 1,
@@ -136,7 +145,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   ruin: 6,
   altar: 1,
   rubble: 2,
-  landmark: 12,
+  landmark: 13,
   herb: 2,
   townmark: 4,
   millwheel: 1,
@@ -152,6 +161,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   pot: 2,
   crate: 2,
   drop: DROP_KINDS.length,
+  testimony: TESTIMONIES.length,
+  belonging: BELONGINGS.length * 2,
+  offering: SACRA.length * 2,
   relic: RELIC_COUNT,
   keepsword: 1,
   // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
@@ -178,18 +190,18 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   tomb: TOMB_VARIANTS,
   barricade: localCount('barricade'),
   gibbet: 1,
-  colossus: 3,
+  colossus: 6,
   colonnade: 2,
-  wayshrine: 1,
+  wayshrine: 3,
   pyre: 2,
   // 1 は蓋の開いた棺が載っている。
-  lychgate: 2,
+  lychgate: 2, lychroof: 2, votive: 2, keepsake: 6,
   // 木の櫃・鉄帯の櫃と、それぞれの開いた姿。
   chest: 4,
-  spikes: 1,
-  firepot: 1,
-  ballista: 1,
-  holylamp: 1,
+  spikes: 3,
+  firepot: 6,
+  ballista: 8,
+  holylamp: 5,
   herbbench: 1,
 };
 
@@ -201,16 +213,19 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   if (own) return own;
   switch (name) {
     case 'lychgate': return lychgate(v);
+    case 'lychroof': return lychRoof(v);
+    case 'votive': return votive(v);
+    case 'keepsake': return keepsake(v);
     case 'chest': return chest(v);
-    case 'spikes': return spikes();
-    case 'firepot': return firepot();
-    case 'ballista': return ballista();
-    case 'holylamp': return holylamp();
+    case 'spikes': return spikes(v);
+    case 'firepot': return firepot(v);
+    case 'ballista': return ballista(v);
+    case 'holylamp': return holylamp(v);
     case 'herbbench': return herbbench();
     case 'chapel': return chapel(v);
     case 'shrine': return shrine();
     case 'woodchapel': return woodChapel();
-    case 'handcart': return handcart();
+    case 'handcart': return handcart(variant === 1);
     case 'burnthouse': return burntHouse(v);
     case 'wreckcart': return burntCart();
     case 'wallstub': return wallStub(v);
@@ -232,9 +247,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'tomb': return tomb(v);
     case 'barricade': return cityBarricade(v);
     case 'gibbet': return gibbet();
-    case 'colossus': return colossus(v);
+    case 'colossus': return v < 3 ? colossus(v) : dial(v - 3);
     case 'colonnade': return colonnade(v);
-    case 'wayshrine': return wayShrine();
+    case 'wayshrine': return wayShrine(v);
     case 'pyre': return pyre(v);
     case 'house': return kitchenGarden(v >= 4 ? houseExtra(v) : house(v), v);
     case 'storehouse': return storehouse();
@@ -264,7 +279,10 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'landing': return ferryPier();
     case 'wreck': return wreck(v);
     case 'execution': return executionPiece(v);
-    case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
+    case 'testimony': return carvedNote(v);
+    case 'belonging': return lostItem(v);
+    case 'offering': return saintGift(v);
+    case 'remnantset': case 'fieldset': case 'marshset': case 'highset': case 'cityset': case 'fieldhold': case 'marshhold': case 'highhold': case 'cityhold': return landPiece(name, v);
     case 'scrap': return scrapPile('scrap', v);
     case 'arms': return scrapPile('arms', v);
     case 'tuft': return tuft(v);
@@ -1550,8 +1568,8 @@ function woodChapel(): VoxelModel {
 }
 
 /** 荷車：開拓者が引いてきた、食料の袋と樽を積んだ荷車（倉庫か礼拝堂が建つまでの食料の置き場）。 */
-function handcart(): VoxelModel {
-  const m = new VoxelModel(28, 16, 12);
+function handcart(writ = false): VoxelModel {
+  const m = new VoxelModel(28, 16, writ ? 22 : 12);
   const S = 151;
   // 車輪（南北に一つずつ）
   for (const y of [2, 13])
@@ -1575,6 +1593,18 @@ function handcart(): VoxelModel {
   m.box(6, 5, 7, 12, 10, 7, (x, y, z) => (hh(x, y, z, S) < 0.3 ? 0 : jit(0x7a7060, x, y, z, 0.06)));
   // 荷台の脇に下ろした袋
   sack(m, 24, 7, 0);
+  if (writ) {
+    // 麦の袋を積んだ荷車の側板に、徴収人の赤い封を下げた。
+    m.box(16, 11, 4, 16, 11, 21, timberC);
+    m.box(8, 11, 18, 17, 11, 18, timberC);
+    m.box(15, 10, 6, 17, 12, 7, C.rope);
+    for (let z = 10; z <= 18; z++) {
+      const y = z < 14 ? 13 : 12;
+      for (let x = 9; x < 15; x++) m.put(x, y, z, x > 9 && x < 14 && (z === 15 || z === 17) ? 0x624229 : 0xe9cd9a);
+    }
+    m.box(10, 13, 9, 12, 14, 11, 0x991b18);
+    m.box(11, 14, 6, 11, 14, 9, 0xac3121);
+  }
   return m;
 }
 
@@ -2649,7 +2679,7 @@ function foliage(m: VoxelModel, cx: number, cy: number, cz: number, rx: number, 
  * 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。
  * level は雪の深さ（0..1）で、浅いほど地の覗く所が多い。
  */
-export function snowCover(m: VoxelModel, seed: number, level = 1): void {
+export function snowCover(m: VoxelModel, seed: number, level = 1, brushed = false): void {
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       for (let z = m.h - 1; z >= 0; z--) {
@@ -2659,7 +2689,14 @@ export function snowCover(m: VoxelModel, seed: number, level = 1): void {
         const rgb = v & 0xffffff;
         if (rgb === C.ember || rgb === C.emberHot || rgb === C.forgeHot || rgb === C.forgeCore) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
-        if (hh(x, y, 0, seed) < 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
+        let bare = 0.2 + (1 - level) * 0.55 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3;
+        if (brushed) {
+          // 帳面や星図では、誰かが手で払った帯を残す。板の端や脚には吹き溜まる。
+          const across = (x + 0.5) / m.w - 0.5;
+          const along = (y + 0.5) / m.d - 0.5 + across * (hh(0, 0, 0, seed) - 0.5) * 0.38;
+          bare += Math.max(0, 1.53 - 6.3 * across * across - 10.6 * along * along);
+        }
+        if (hh(x, y, 0, seed) < bare) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
         // 雪を載せても板屋根の傾きは残す。
         m.put(x, y, z, m.shingleRoof && matOf(v) === MAT.shingle ? withMat(c, MAT.snowShingle) : c);

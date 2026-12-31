@@ -1,6 +1,7 @@
 // カメラの寄せ具合：騎士の背丈が画面の高さに占める割合で決める。
 import { describe, expect, test } from 'vitest';
 import { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX, inView } from '../../src/render/camera';
+import { focusApproach } from '../../src/render/approach';
 import { SUN_DIR } from '../../src/render/sun';
 
 /** 見る向きを 45° の r 倍だけ回した向きと、世界の軸・斜めの向き。どの向きでも計算が崩れないことを見る。 */
@@ -124,5 +125,43 @@ test('回転・寄せ・足元の高さを変えても地面と人物と文字�
         x: a * x + c * y + e, y: b * x + d * y + f - (3 + cam.groundAt(x, y)) * cam.zoom,
       });
     }
+  }
+});
+
+test('建築で敵を辿る時、寄せ具合を変えず、長い跡でも灯への初撃が建築欄の上にある', () => {
+  const cam = new Camera();
+  for (const [w, h, floor] of [[800,450,227], [960,540,303], [1920,1080,707]]) {
+    cam.w = w; cam.h = h;
+    for (const a of turned([0, 1, 2, 3, 4, 5, 6, 7])) for (const frame of [FRAME_MIN, FRAME_STD, FRAME_MAX]) {
+      cam.frame = frame;
+      cam.fit(h);
+      const zoom = cam.zoom;
+      cam.angle = a;
+      const path = Array.from({length:46}, (_, i) => ({ x: 1728 + 7*i, y: 2467 - 8*i }));
+      const last = path[path.length - 1];
+      focusApproach(cam, { kind:'dog', path, damage:43, bout:1 }, w, h, floor);
+      const p = cam.toScreen(last.x, last.y);
+      expect(cam.zoom).toBe(zoom);
+      expect(p.y).toBeLessThan(floor-10);
+      expect(p.y).toBeGreaterThan(24*zoom);
+      expect(p.x).toBeGreaterThan(w*0.15);
+      expect(p.x).toBeLessThan(w*0.85);
+    }
+  }
+});
+
+test('弓を引く間に、マウスを止めた小鳥の上から照準を滑らせない', () => {
+  for (const hz of [10, 30, 60, 144]) {
+    const cam = new Camera();
+    cam.w=1000; cam.h=600; cam.fit(600); cam.jump(2100,1200);
+    const screen = () => cam.toScreen(2268,1200,28);
+    const p = screen();
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),true);
+    expect(screen()).toEqual(p);
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),false);
+    expect(screen().x).toBeLessThan(p.x-20);
+    cam.jump(1700,1000);
+    for (let i=0; i<hz; i++) cam.follow(1/hz,2100,1200,cam.toWorld(p.x,p.y),true);
+    expect(Math.hypot(cam.x-2100,cam.y-1200)).toBeLessThanOrEqual(34);
   }
 });

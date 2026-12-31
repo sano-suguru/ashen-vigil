@@ -24,12 +24,14 @@ export interface Footprint {
   bits: Uint8Array;
   /** 真ん中から形の端までの最も遠い距離（ワールドの単位）。 */
   reach: number;
+  /** 細い柱や棚が奥の物を隠す、実際に積んだ高さ。 */
+  height: number;
 }
 
 const cache = new Map<string, Footprint | null>();
 
 /** 表の文字列（base64 のビット列）を形にデコードする。 */
-function decode(w: number, d: number, s: number, b64: string): Footprint {
+function decode(w: number, d: number, s: number, b64: string, height: number): Footprint {
   const raw = atob(b64);
   const bits = new Uint8Array(w * d);
   let reach = 0;
@@ -39,7 +41,7 @@ function decode(w: number, d: number, s: number, b64: string): Footprint {
     const x = (i % w) + 0.5 - w / 2, y = Math.floor(i / w) + 0.5 - d / 2;
     reach = Math.max(reach, (Math.hypot(x, y) + 0.71) * s);
   }
-  return { w, d, s, bits, reach };
+  return { w, d, s, bits, reach, height };
 }
 
 /**
@@ -71,7 +73,7 @@ export function footprint(key: string): Footprint | null {
   let f = cache.get(key);
   if (f !== undefined) return f;
   const e = FOOTPRINT_DATA[key];
-  f = e ? decode(e[0], e[1], e[2], e[3]) : null;
+  f = e ? decode(...e) : null;
   if (f && FILL_INSIDE.has(key)) fillInside(f);
   cache.set(key, f);
   return f;
@@ -115,13 +117,16 @@ export function footSources(): [string, string, number, number][] {
   const out: [string, string, number, number][] = [];
   const B = 2.5;
   const add = (m: string, n: number, s: number) => { for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, v, s]); };
-  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 12, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
-  for (const m of ['chapel', 'shrine', 'woodchapel', 'handcart', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
-  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 3, B); add('colonnade', 2, B); add('pyre', 2, B);
+  add('millwheel', 1, 1);
+  add('house', 7, B); add('townhouse', 24, B); add('burnthouse', 3, 1); add('smithy', 3, B); add('ruin', 6, B); add('landmark', 13, B); add('townmark', 4, B); add('execution', 14, B); for (const k of LAND_KINDS) for (let v = 0; v < LAND_N[k]; v++) out.push([`${k}:${v}`, k, v, landSize(k, v)]);
+  add('chapel', 20, B);
+  add('handcart', 2, B);
+  for (const m of ['shrine', 'woodchapel', 'storehouse', 'well', 'watchtower', 'cathedral', 'citygate', 'markethall', 'fountain', 'belltower', 'ossuary', 'landing', 'camp', 'altar', 'wreckcart']) add(m, 1, m === 'camp' || m === 'wreckcart' ? 1 : B);
+  add('citywall', 6, B); add('walltower', 2, B); add('sanctumwall', 1, B); add('stall', 4, B); add('oratory', 2, B); add('tomb', 8, B); add('barricade', localCount('barricade'), B); add('colossus', 6, B); add('colonnade', 2, B); add('pyre', 2, B);
   add('rock', 4, 1.3); add('gravestone', localCount('gravestone'), 1.3); add('wreck', 5, 1.3); add('stonewall', localCount('stonewall'), B); add('palisade', localCount('palisade'), B); add('palisade_gate', 1, B);
   add('cryptgate', localCount('cryptgate'), B);
   // 本拠地の低い生け垣は踏み越えて歩けるが、土地の垣は編み垣や石板で、膝より高い所が続く。
   for (let v = LOCAL.hedge[0]; v < localCount('hedge'); v++) out.push([`hedge:${v}`, 'hedge', v, B]);
-  add('lychgate', 1, B); add('herbbench', 1, 1);
+  add('lychgate', 2, B); add('herbbench', 1, 1);
   return out;
 }

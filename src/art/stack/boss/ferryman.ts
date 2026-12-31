@@ -24,15 +24,21 @@ function pose(p: string, f: number): Pose {
     case 'run': return { ...b, pitch: -0.1 - f * 0.03, lean: 0.52, nod: -0.5, handR: [-8, -14, 26], handL: [-6, -5, 25], dir: [-0.16, -0.86, -0.46], by: [0, 0, 1 + f * 0.6], bow: 1.7 + f * 0.4, rock: f * 2, jaw: 0.8, roll: f ? 0.04 : -0.04 };
     case 'guard': return { ...b, lean: 0.34, nod: 0.36, handR: [-8, 0, 24], handL: [8, 0, 27], dir: [0.98, 0.04, 0.18], edge: [0, 0, 1], jaw: 0.1, by: [0, 0, -1] };
     case 'stagger': return { ...b, roll: f ? 0.36 : 0.22, pitch: -0.06, lean: -0.24, tilt: f ? -0.6 : -0.4, nod: -0.3, handR: [-14, -6, 27 - f * 3], handL: [9, -4, 33], dir: [-0.7, 0.5, -0.5], jaw: 1.4, by: [0, -1, -1], bow: 0.1 };
-    case 'down': return { ...b, roll: 0.5, pitch: 0.1, lean: 0.9, tilt: 0.7, nod: 0.5, handR: [-17, 6, 6], handL: [-8, 12, 7], dir: [-0.3, 0.95, -0.05], jaw: 1.2, by: [0, 0, -5], bow: -0.4 };
+    case 'down':
+      if (f < 2) return {
+        ...b, roll: 0.52, pitch: f ? -0.03 : -0.15, lean: 0.19 + f * 0.33, tilt: f ? 0.49 : -0.28, nod: 0.32,
+        handR: [-21, 0, 19 - f * 8], handL: [3 - f * 7, 8, 24 - f * 10], dir: [-0.58, 0.78, -0.33],
+        jaw: 1.31, by: [0, -1, -3], bow: 0.28 - f * 0.36,
+      };
+      return { ...b, roll: 0.5, pitch: 0.1, lean: 0.9, tilt: 0.7, nod: 0.5, handR: [-17, 6, 6], handL: [-8, 12, 7], dir: [-0.3, 0.95, -0.05], jaw: 1.2, by: [0, 0, -5], bow: -0.4 };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a), c = Math.cos(a); return { ...b, roll: s * 0.05, pitch: c * 0.03, lean: 0.14 + s * 0.12, turn: s * 0.12, handR: [-8.6, -4 - s * 3, 33 + c * 1.6], handL: [-7.4, -2 - s * 2.4, 24 + c * 1.6], dir: [-0.22, 0.1 - s * 0.22, -0.96], by: [0, 0, 0.4 + c * 0.5], bow: 0.6 + s * 0.3, rock: f }; }
   }
 }
 
 export const FERRYMAN: BossArt = {
-  r: 1.8, half: 45, height: 60, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 1 },
+  r: 1.8, half: 45, height: 60, span: { run: 49 }, mats, n: { walk: 4, attack: 4, sweep: 4, heave: 4, run: 2, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), F = new Frame(m, [0, 0, 5], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down', t = g.rock * 1.57;
+    const g = pose(p, f), F = new Frame(m, [0, 0, 5], g.pitch, g.roll, g.yaw, g.by), dead = p === 'down' && f === 2, t = g.rock * 1.57;
     // 舟の下に付いて来る黒い水。舳先で割れて盛り上がる。
     m.fill(Part.Extra, [-22, -36, 0], [22, 38, 9], (x, y, z) => {
       const an = Math.atan2(y / 34, x / 17), e = Math.hypot(x / 17, y / 34) + Math.sin(an * 7 + t) * 0.05 + Math.sin(an * 3 - t) * 0.06, front = Math.max(0, y - 8) / 26, crest = Math.max(0, g.bow) * 5 * front * Math.exp(-(((Math.abs(x) - 3 - (30 - y) * 0.34) / 2) ** 2)), wave = 0.8 + Math.sin(x * 0.5 + t) * 0.35 + Math.sin(y * 0.4 - t * 2) * 0.4 + crest;

@@ -1,6 +1,8 @@
 // 区画（本拠地・土地・探索場所・地下）。地形と物と、歩けるマスを持つ。遊びの状態（敵・主人公・落とし物）は Game が持つ。
-import { WORLD_W, WORLD_H, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, PROP_SCALE, BUILDING_SCALE } from '../game/constants';
 import { footprint, eachFootCell, WALK_THROUGH, roundOf } from '../game/footprint';
+import { sizeOfBelonging } from './land/belongings';
+import { sizeOfTestimony } from './land/testimony';
 import { landSize } from './land/size';
 import { CliffMap } from './cliffs';
 import { Terrain } from './terrain';
@@ -9,7 +11,9 @@ import { SHOAL_WALK, type Bridge, type Scorch, G_WATER, G_BRIDGE } from './surfa
 import type { LightSource } from '../game/light';
 
 // Vitest でループの中の import した値が遅くならないよう、ローカル変数にコピーする（AGENTS.md）。
-const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_;
+
+export interface GroundChange { x0: number; y0: number; x1: number; y1: number; fadeMs?: number }
 
 /** 区画に据わった物。kind は描画のモデルの名前（src/art/models.ts）。 */
 export interface Prop {
@@ -32,6 +36,8 @@ export interface Prop {
   breaks?: number;
   /** 折れて低くなった（もう塞がない）。 */
   low?: boolean;
+  /** 名を削った石。遮蔽物にはなるが、二度は名を奪えない。 */
+  erased?: boolean;
   /** 上を歩く平たい物（浮き床・水たまり）の、中心から縁までの幅。奥の縁の高さで先に描き、上に立つ者を隠さない。線をさえぎる柱にも数えない。 */
   flat?: number;
 }
@@ -40,7 +46,13 @@ export interface Portal { id: string; x: number; y: number; r: number; to: strin
 /** 敵の群れの置き場。wake の印が立つまで眠る（仕掛けで起きる）。 */
 export interface Pack { x: number; y: number; r: number; foes: string[]; rank?: number; wake?: string; boss?: string; guard?: string; /** 群れの長の名（道中の名のある敵）。 */ name?: string }
 /** 触れて動かす物・話す相手。 */
-export interface Spot { id: string; kind: string; x: number; y: number; r: number; label: string; data?: string; look?: [string, number, number]; when?: string; unless?: string }
+export type SpotLook = [string, number, number];
+export interface Spot {
+  id: string; kind: string; x: number; y: number; r: number; label: string; data?: string;
+  when?: string; unless?: string; look?: SpotLook;
+  /** 操作ができるようになる前・使った後・もう一方を選んだ場合にその場に残る物。 */
+  before?: SpotLook; after?: SpotLook; other?: SpotLook;
+}
 
 /** 地下の壁の材：根の出た土と支えの杭・濡れた板・切り岩・切石積み・煉瓦・焼けた岩・積んだ骨。 */
 export const WALL_EARTH = 1, WALL_PLANK = 2, WALL_HEWN = 3, WALL_ASHLAR = 4, WALL_BRICK = 5, WALL_SLAG = 6, WALL_BONE = 7;
@@ -93,7 +105,9 @@ export class Zone {
   /** 名前のある場所（着く所・主の間・仕掛けの真ん中など）。 */
   readonly marks = new Map<string, { x: number; y: number }>();
   /** 描き直す地面の範囲（描画が読んで空にする）。 */
-  readonly groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
+  readonly groundDirty: GroundChange[] = [];
+  /** 排水が済むまでの間だけ持つ、次に露出する床。移動と水深の判定は最後まで元の床を使う。 */
+  drying?: { area: GroundChange; ground: Zone['ground']; edge: WaterField['edge'] };
   /** 塞いだマスが変わるたびに増える（道を引き直す合図）。 */
   navStamp = 0;
 
@@ -128,13 +142,59 @@ export class Zone {
 
   /** 半径 r の体が立てるか（四方の端で見る）。 */
   fits(x: number, y: number, r: number): boolean {
-    return this.free(x, y) && this.free(x - r, y) && this.free(x + r - 0.02, y) && this.free(x, y - r) && this.free(x, y + r - 0.02);
+    // 四方とも区画の内側なら、中心と左右で行を、中心と上下で列を共有できる。
+    const l = x - r, u = y - r, e = x + r - 0.02, b = y + r - 0.02;
+    // 点を置く時は右端・下端の遊びで順序が入れ替わるため、従来どおり五点を別々に見る。
+    if (r < 0.02) return this.free(x, y) && this.free(l, y) && this.free(e, y) && this.free(x, u) && this.free(x, b);
+    if (l < CELL || u < CELL || e >= WORLD_W - CELL || b >= WORLD_H - CELL) return false;
+    const gx = Math.floor(x / CELL), row = Math.floor(y / CELL) * GRID_W, nav = this.nav;
+    return nav[gx + row] === FREE && nav[Math.floor(l / CELL) + row] === FREE && nav[Math.floor(e / CELL) + row] === FREE
+      && nav[gx + Math.floor(u / CELL) * GRID_W] === FREE && nav[gx + Math.floor(b / CELL) * GRID_W] === FREE;
   }
 
   /** 飛ぶ物・見通しを遮るか。水の上は通る。 */
   blocksShot(x: number, y: number): boolean {
     const n = this.nav[this.cellOf(x, y)];
     return n === SOLID || n === SHUT;
+  }
+
+  /** 死霊と鴉は壁を抜けても、仕掛けで閉ざした区画には入れない。
+   * 急降下は一歩で一マスより遠くへ飛ぶ。斜めに門の端をかすめても、途中のマスを調べる。 */
+  flies(ax:number, ay:number, bx:number, by:number):boolean {
+    return this.crosses(ax, ay, bx, by, 1 << SHUT);
+  }
+
+  /** 犬や人狼が越せるのは建てた柵と門。地形の壁・水・封じた戸は角も通さない。 */
+  vaults(ax: number, ay: number, bx: number, by: number, target?: ReadonlySet<number>): boolean {
+    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | (1 << WATERY), target);
+  }
+
+  /** 手に持った刃が越えられる高さか。建てた壁も止める。跳び越す獣は上から襲う。 */
+  swings(ax: number, ay: number, bx: number, by: number, above = false, target?: ReadonlySet<number>): boolean {
+    const built = above ? 0 : (1 << WALLED) | (1 << GATED);
+    return this.crosses(ax, ay, bx, by, (1 << SHUT) | (1 << SOLID) | built, target);
+  }
+
+  /** 徒歩で来る援軍の経路。斜めに置いた柵や門を一マスも飛ばさず、水際の手前にとどめる。 */
+  walks(ax: number, ay: number, bx: number, by: number): boolean {
+    return this.crosses(ax, ay, bx, by, ~(1 << FREE));
+  }
+
+  private crosses(ax: number, ay: number, bx: number, by: number, stops: number, target?: ReadonlySet<number>): boolean {
+    if (bx<CELL || by<CELL || bx>=WORLD_W-CELL || by>=WORLD_H-CELL) return false;
+    let i=Math.floor(ax/CELL), j=Math.floor(ay/CELL);
+    const x=Math.floor(bx/CELL), y=Math.floor(by/CELL);
+    if (stops & (1 << this.nav[x+y*GRID_W]) && !target?.has(x+y*GRID_W)) return false;
+    if (i===x && j===y) return true;
+    const sx=x>i?1:-1, sy=y>j?1:-1;
+    const dx=Math.abs(bx-ax), dy=Math.abs(by-ay);
+    let u=(sx>0?(i+1)*CELL-ax:ax-i*CELL)*dy, v=(sy>0?(j+1)*CELL-ay:ay-j*CELL)*dx;
+    while (i!==x || j!==y) {
+      if (j===y || i!==x && u<v) { i+=sx; u+=CELL*dy; }
+      else { j+=sy; v+=CELL*dx; }
+      if (stops & (1 << this.nav[i+j*GRID_W]) && !target?.has(i+j*GRID_W)) return false;
+    }
+    return true;
   }
 
   sees(ax: number, ay: number, bx: number, by: number): boolean {
@@ -221,11 +281,11 @@ export class Zone {
   }
 
   /** (x, y) から近い、立てる所。 */
-  near(x: number, y: number, r = 6, far = 240): { x: number; y: number } {
-    if (this.fits(x, y, r)) return { x, y };
+  near(x: number, y: number, r = 6, far = 240, accept?: (x: number, y: number) => boolean): { x: number; y: number } {
+    if (this.fits(x, y, r) && (!accept || accept(x, y))) return { x, y };
     for (let d = CELL; d <= far; d += CELL) for (let a = 0; a < 24; a++) {
       const px = x + Math.cos(a * 0.2618) * d, py = y + Math.sin(a * 0.2618) * d;
-      if (this.fits(px, py, r)) return { x: px, y: py };
+      if (this.fits(px, py, r) && (!accept || accept(px, py))) return { x: px, y: py };
     }
     return { x, y };
   }
@@ -241,5 +301,8 @@ export class Zone {
 /** 物を描く倍率。人の大きさで作ったモデル（場面の小物）は 1、建物は BUILDING_SCALE。 */
 const FINE = new Set(['relic', 'keepsword', 'burnthouse', 'wreckcart', 'wallstub', 'deadstock', 'camp', 'tuft', 'stones', 'bonebits', 'pot', 'crate', 'drop', 'scrap', 'arms', 'reeds', 'wetrock', 'driftwood', 'snag', 'boulder', 'chest', 'spikes', 'firepot', 'ballista', 'holylamp', 'herbbench']);
 export function propScale(kind: string, v = 0): number {
+  if (kind === 'offering') return 1;
+  if (kind === 'belonging') return sizeOfBelonging(v);
+  if (kind === 'testimony') return sizeOfTestimony(v);
   return kind.endsWith('set') ? landSize(kind, v) : PROP_SCALE[kind] ?? (FINE.has(kind) ? 1 : BUILDING_SCALE);
 }

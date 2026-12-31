@@ -1,13 +1,12 @@
-// 変化（技に付ける物）・能力・建てる物の絵（一辺 24）。変化と能力は、くすんだ銀と骨の色で揃え、属性の色を一つだけ差す。並べて見る絵なので、一つずつが目立つと画面が騒がしくなる。
-import { axis, Brush, curve, type Pt, type Ramp } from './brush';
-import { arrow, bell, boot, C, type Draw, flame, hoop, pair, shield, skull, sword } from './shapes';
+// 能力・建築の絵。小さな窪みの中でも輪郭を見分けられるようにする。
+import { axis, Brush, curve, type Ramp } from './brush';
+import { arrow, bell, boot, C, type Draw, flame, hoop, pair, shield, sword } from './shapes';
 
 const SIZE = 24;
 /** 紋の地金。 */
 const S: Ramp = [0xf4eedc, 0xc8c0b0, 0x928a86, 0x645e66, 0x423e4c, 0x1c1a24];
 const DARK: Ramp = [0x120e14, 0x120e14, 0x120e14, 0x120e14, 0x120e14, S[5]];
 const K = 12;
-const ring = (n: number, f: (c: number, s: number, i: number) => void, turn = 0): void => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + turn; f(Math.cos(a), Math.sin(a), i); } };
 const spike = (p: Brush, x0: number, y0: number, x1: number, y1: number, w: number, t: Ramp = S): void => { const a = axis(x0, y0, x1, y1), l = a.len; p.blob([a(0, -w * 0.3, 1), a(l * 0.3, -w * 0.5), a(l, 0, 1), a(l * 0.3, w * 0.5), a(0, w * 0.3, 1)], t, { r: w * 0.6, k: 2, base: 1.6 }); };
 const drop = (p: Brush, x: number, y: number, k: number, t: Ramp): void => { p.blob([[x, y - k * 1.5, 1], [x + k * 0.6, y - k * 0.4], [x + k, y + k * 0.4], [x, y + k * 1.1], [x - k, y + k * 0.4], [x - k * 0.6, y - k * 0.4]], t, { r: k * 0.5, base: 1.8, k: 1.7 }); if (k > 3) p.sweep([[x - k * 0.44, y - k * 0.3], [x - k * 0.56, y + k * 0.2], [x - k * 0.3, y + k * 0.6]], k * 0.3, t, { k: 0, base: 0, w0: 0.8, w1: 0.8 }); };
 const eye = (p: Brush, y: number, t: Ramp, k = 1): void => { p.blob([[K - 11 * k, y, 1], [K - 5 * k, y - 5.6 * k], [K, y - 7 * k], [K + 5 * k, y - 5.6 * k], [K + 11 * k, y, 1], [K + 5 * k, y + 5.4 * k], [K, y + 6.6 * k], [K - 5 * k, y + 5.4 * k]], S, { r: 2, base: 1.6 }); p.blob([[K - 8 * k, y, 1], [K, y - 4.6 * k], [K + 8 * k, y, 1], [K, y + 4.4 * k]], DARK, {}); p.orb(K, y, 3.8 * k, t); p.orb(K, y, 1.5 * k, DARK); p.dots([[Math.round(K - 2.4 * k), Math.round(y - 2.6 * k)]], 0xffffff); };
@@ -18,28 +17,6 @@ const grave = (p: Brush, x: number, y: number, k: number): void => { p.blob([[x 
 const STEEL = C.steel, IRON: Ramp = [0xd8dad4, 0x9aa0aa, 0x686c7c, 0x44455a, 0x2c2a3c, 0x16131f];
 const jaws = (p: Brush): void => { for (const [y, h, b] of [[10, -1, 2.4], [14, 1, 1.5]] as const) { p.sweep([[1.2, 12], [4, y + h * 5], [12, y + h * 7.6], [20, y + h * 5], [22.8, 12]], 2.8, S, { w0: 2.4, w1: 2.4, peak: 0.5, ink: true, r: 1.6, base: b }); for (const x of h < 0 ? [7.4, 16.6] : [5.4, 12, 18.6]) { const e = y + h * (6.6 - Math.abs(x - 12) * 0.2); p.solid([[x - 2.1, e], [x + 2.1, e], [x, e - h * 7]], S, { r: 1.6, base: b - 0.5 }); } } };
 
-const MOD: Record<string, Draw> = {
-  echo(p) { for (const [d, b] of [[7, 3], [3.4, 2.2], [0, 1.2]] as const) p.sweep([[17 + d * 0.8, 1.4], [9 + d, 4], [5.6 + d, 12], [9 + d, 20], [17 + d * 0.8, 22.6]], 6, S, { peak: 0.5, ink: true, base: b, r: 3 }); },
-  split(p) { for (const [x, y] of [[21.6, 2], [23, 12], [21.6, 22]] as const) spike(p, 8, 12, x, y, 5.4); p.orb(5.6, 12, 4, C.gold); },
-  wide(p) { p.sweep([[1, 16], [4, 7], [12, 3], [20, 7], [23, 16]], 7, S, { peak: 0.5, ink: true, r: 3.4, base: 1.6 }); p.orb(12, 18, 3.6, C.gold); },
-  narrow(p) { ring(4, (c, s) => spike(p, K + c * 11.4, K + s * 11.4, K + c * 3.4, K + s * 3.4, 5.4), 0.7854); p.orb(K, K, 3.4, C.flame); },
-  embers(p) { flame(p, 7, 18, 10, 7, -0.05); flame(p, 17, 18, 9, 6, 0.1); flame(p, 12, 19, 16, 9, 0.04); p.blob([[1.4, 15.6, 1], [12, 17], [22.6, 15.6, 1], [19.4, 21.4], [12, 23], [4.6, 21.4]], S, { r: 3, base: 1.7 }); },
-  trap(p) { ring(3, (c, s) => spike(p, K + c * 3, 13.4 + s * 3, K + c * 11.4, 13.4 + s * 11.4, 5), -1.5708); p.orb(K, 13.4, 3.8, C.blood); },
-  burst(p) { p.burst(K, K, 14, [C.blood[4], C.blood[2], C.blood[1]], 9, 0.1, 4); skull(p, K, 11.6, 7.4, S); },
-  chain(p) { const l = (x: number, y: number, t: Ramp): void => { const a = axis(x - 4, y + 4, x + 4, y - 4), o = (r: number, e: number): Pt[] => [a(-e, 0), a(1, -r), a(10.3, -r), a(11.3 + e, 0), a(10.3, r), a(1, r)]; p.blob(o(3.8, 1.6), t, { r: 2, base: 1.5, k: 1.9 }); p.hole(curve(o(1.5, -1)), t[5]); }; l(6.6, 17.4, S); l(17.4, 6.6, S); l(12, 12, C.gold); },
-  return(p) { p.sweep([[13, 21.6], [5.4, 19.4], [2.6, 12], [6, 4.6], [13, 2.6], [19, 6]], 5, S, { w0: 1, w1: 4.4, peak: 0.9, ink: true, r: 2.4 }); p.solid([[14, 8.4], [23.4, 4.4], [21.6, 15.4]], S, { r: 2.4, base: 1.4 }); p.orb(12.4, 13, 2.6, C.gold); },
-  around(p) { ring(4, (c, s) => spike(p, K + c * 2, K + s * 2, K + c * 11.6, K + s * 11.6, 6)); p.orb(K, K, 3.6, C.gold); },
-  hallow(p) { p.sweep([[2, 19], [12, 14.6], [22, 19], [12, 23], [2, 19]], 2.4, C.gold, { w0: 2, w1: 2, ink: true, base: 1.6 }); p.burst(K, 9.6, 9, [C.holy[4], C.holy[3]], 10, 0.1, 3); cross(p, K, 10.4, 9, C.holy); },
-  taintmark(p) { p.blob([[2, 17], [5, 12.6], [12, 11.4], [19, 12.6], [22.4, 17], [18, 21.6], [11, 22.6], [5, 21]], C.rot, { r: 3, base: 1.9 }); p.sweep([[6, 17], [12, 19], [18, 17]], 1.6, C.rot, { k: 0, base: 0 }); for (const [x, y, r] of [[9, 12.4, 3], [15.6, 9, 2.3], [10.4, 4.6, 1.8]] as const) p.orb(x, y, r, C.rot); },
-  blood(p) { drop(p, K, 13, 7.4, C.blood); },
-  pull(p) { p.sweep([[17, 6], [17, 15], [12, 21], [5.6, 18], [4.6, 12]], 5, S, { w0: 3.4, w1: 1, peak: 0.5, ink: true, r: 2.4 }); p.solid([[4, 7.4], [9.6, 13.4], [2, 14]], S, { r: 2, base: 1.3 }); hoop(p, 17, 4.6, 4, 1.8, S); },
-  hammer(p) { p.rod(4, 21.6, 15, 9, 3, C.wood); const a = axis(4, 21.6, 17, 6.8); p.solid([a(12, -8.4), a(20.4, -8.4), a(20.4, 8.4), a(12, 8.4)], S, { r: 3, base: 1.6, k: 1.9 }); for (const u of [-6.4, 5]) p.solid([a(11.4, u), a(21, u), a(21, u + 1.6), a(11.4, u + 1.6)], C.gold, { r: 1, base: 1.2, ink: false }); },
-  seek(p) { eye(p, 10.6, C.blood); drop(p, K, 20, 2.4, C.blood); },
-  thirst(p) { p.blob([[1.6, 4, 1], [7, 2.4], [12, 4.6], [17, 2.4], [22.4, 4, 1], [18, 9], [12, 10.4], [6, 9]], C.blood, { r: 2.6, base: 1.6 }); for (const x of [6.4, 17.6]) p.solid([[x - 2.2, 7.4], [x + 2.2, 7.4], [x, 17]], C.bone, { r: 2, base: 1.2 }); drop(p, K, 17.6, 3.6, C.blood); },
-  wound(p) { p.sweep([[2, 21], [10, 14.6], [22, 2]], 8, C.blood, { peak: 0.5, ink: true, r: 3.6, k: 2 }); p.sweep([[5, 18.4], [11, 12.6], [18, 6]], 2.6, [C.blood[5], C.blood[5], C.blood[5], C.blood[5], C.blood[5], C.blood[5]], { k: 0 }); drop(p, 18, 17.6, 2.8, C.blood); },
-  swift(p) { for (const [y, l, b] of [[18, 13, 2.4], [13.4, 17, 2], [8.6, 20, 1.6], [3.6, 23, 1.2]] as const) p.sweep([[5, 18.4], [10, y + 2.4], [l, y - 1.6]], 4.8, S, { w0: 2.4, peak: 0.4, ink: true, base: b, r: 2.4 }); p.orb(4.6, 18.6, 3, C.gold); },
-  linger(p) { p.blob([[4.4, 3, 1], [12, 4], [19.6, 3, 1], [18.4, 8], [13.4, 12], [18.4, 16], [19.6, 21, 1], [12, 20], [4.4, 21, 1], [5.6, 16], [10.6, 12], [5.6, 8]], C.blue, { r: 2.6, base: 1.8 }); p.flat([[7, 7], [17, 7], [12.6, 11.6], [11.4, 11.6]], C.gold[1]); p.flat([[11.4, 11], [12.6, 11], [12.6, 18], [17, 20], [7, 20], [11.4, 18]], C.gold[1]); for (const y of [1, 20]) box(p, 3, y, 21, y + 3, C.gold, 1.4); },
-};
 const TALENT: Record<string, Draw> = {
   aftershock(p) { for (const [x, h, w, l] of [[5, 10, 6.4, -1.4], [19, 12, 6.4, 1.6], [12, 21, 8, 0]] as const) p.solid([[x - w / 2, 22], [x - w * 0.3, 22 - h * 0.5], [x + l, 22 - h], [x + w * 0.36, 22 - h * 0.44], [x + w / 2, 22]], S, { r: w * 0.6, base: 1.5, g: (X) => (X > x + l * 0.5 ? 1 : -0.3) }); p.sweep([[0.6, 21.6], [12, 23], [23.4, 21.6]], 2.4, C.gold, { ink: true, peak: 0.5 }); },
   traps(p) { jaws(p); p.orb(K, 9.6, 2.4, C.blood); },
@@ -96,10 +73,40 @@ const BUILD: Record<string, Draw> = {
   tower(p) { for (const s of [-1, 1]) p.rod(12 + s * 5, 12, 12 + s * 7.4, 23, 2.4, C.wood); p.rod(7, 15, 17.6, 21, 1.7, C.wood); p.rod(17, 15, 6.4, 21, 1.7, C.wood); for (const x of [5.6, 16.4]) box(p, x, 6, x + 2, 11, C.wood); box(p, 3.4, 10.4, 20.6, 14, C.wood, 1.3); p.solid([[1.6, 7.6], [12, 0.6], [22.4, 7.6]], S, { r: 2.6, base: 1.7 }); },
   grave(p) { grave(p, K, 12, 7.6); p.blob([[1, 23, 1], [3, 20], [12, 18.6], [21, 20], [23, 23, 1]], C.earth, { r: 2, base: 1.7 }); },
 };
+// 建築の札でも部材そのものを描き、色だけで取り付けを知らせない。
+const WITH_PART: Record<string, Draw> = {
+  ballista(p) {
+    BUILD.ballista(p);
+    for (const x of [5.5, 18.5]) {
+      p.rod(x, 4.8, x, 12.2, 4, C.gold);
+      for (const y of [5, 11.3]) p.rod(x-2, y, x+2, y, 1.4, IRON);
+    }
+  },
+  spikes(p) {
+    BUILD.spikes(p);
+    for (const y of [10,16]) for (const x of [3,9,15]) {
+      p.rod(x,y,x+6,y+6,1.5,C.teal,{ink:false});
+      p.rod(x,y+6,x+6,y,1.5,C.teal,{ink:false});
+    }
+    p.dots([[3,10],[21,10],[9,16],[15,16],[21,22],[3,22]],C.bone[1]);
+  },
+  firepot(p) {
+    flame(p, K, 13, 15, 8, 0.06);
+    p.solid([[2,13],[22,13],[22,22],[2,22]], C.wood);
+    for (const i of [0,1,2]) {
+      const y = 14.5 + 3*i;
+      for (const x of [3,9,15]) p.rod(x,y,x+5,y,2.2,C.flame,{base:3,k:0,ink:false});
+    }
+    p.orb(12,19,4,DARK,3); p.rod(9,20,15,20,1.7,C.flame,{base:1});
+  },
+  holylamp(p) {
+    BUILD.holylamp(p);
+    bell(p, K, 16, 6, 0.08, C.gold);
+  },
+};
 const cache = new Map<string, string>();
 const paint = (k: string, f: Draw | undefined, small = false): string => { const at = small ? `${k}'` : k; let u = cache.get(at); if (u) return u; const p = new Brush(SIZE); f?.(p); u = (small ? p.half() : p).url(); cache.set(at, u); return u; };
-export const modIcon = (id: string): string => paint(`m:${id}`, MOD[id]);
-export const modIconSmall = (id: string): string => paint(`m:${id}`, MOD[id], true);
 export const talentIcon = (id: string): string => paint(`t:${id}`, TALENT[id]);
-export const buildIcon = (id: string): string => paint(`b:${id}`, BUILD[id]);
-export const MARKED = { mods: Object.keys(MOD), builds: Object.keys(BUILD), talents: Object.keys(TALENT) };
+export const buildIcon = (id: string, fitted = false): string => fitted && WITH_PART[id]
+  ? paint(`part:${id}`, WITH_PART[id]) : paint(`b:${id}`, BUILD[id]);
+export const MARKED = { builds: Object.keys(BUILD), talents: Object.keys(TALENT) };

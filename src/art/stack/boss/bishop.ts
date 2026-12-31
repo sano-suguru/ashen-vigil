@@ -39,14 +39,16 @@ function pose(p: string, f: number): Look {
     case 'guard': g.handR = [-1.4, 9, 24]; g.dir = [0, 0.04, 1]; g.edge = [0.3, 1, 0]; g.handL = [1.4, 9.2, 19]; g.nod = 0.35; g.lean = 0.1; o.open = 0; break;
     case 'kneel': g.drop = 8; g.lean = 0.42; g.nod = 0.5; g.handR = [-5, 10.4, 15]; g.dir = [0.1, 0.24, 0.96]; g.handL = [-3.6, 11, 19]; o.flare = 3.4; o.open = 0.4; o.box = [8.4, 9.4, 2.4]; o.tip = 1; break;
     case 'stagger': g.lean = -0.26 - f * 0.1; g.drop = 1 + f; g.nod = -0.4; g.handR = [-13, 1, 22 - f * 2]; g.dir = [-0.62, -0.1, 0.78]; g.handL = [11.4, 3, 25]; g.sway = -1.6; o.open = 0.8; o.flare = 1.6; o.box = [7.4, 9, 13 - f * 2]; o.tip = 0.7; o.pens = 1; break;
-    case 'down': g.handR = [-10.4, 1, 14]; g.dir = [-0.1, 0, 1]; g.handL = [9.6, 2, 13]; o.open = 0.5; o.box = [8.6, 3.4, 6]; break;
+    case 'down':
+      if (f < 2) { g.drop = f ? 6.7 : 9; g.lean = f ? 0.12 : 0.31; g.nod = 0.24; }
+      g.handR = [-10.4, 1, 14]; g.dir = [-0.1, 0, 1]; g.handL = [9.6, 2, 13]; o.open = 0.5; o.box = [8.6, 3.4, 6]; break;
     default: { const s = Math.sin((f / 4) * 6.2832), c = Math.cos((f / 4) * 6.2832); g.lean = 0.12 + s * 0.03; g.sway = 1.4 + s * 0.9; g.handR = [-9.6, 4 + s, 20 + c * 0.8]; o.pens = 0.2 + s * 0.2; o.flare = 0.4 + c * 0.5; g.drop = c * 0.7; }
   }
   return o;
 }
 
 export const BISHOP: BossArt = {
-  r: 2, half: 31, height: 68, mats, n: { walk: 4, attack: 4, slam: 4, sweep: 4, rise: 2, spill: 2, guard: 1, kneel: 1, stagger: 2, down: 1 }, laid: 26,
+  r: 2, half: 31, height: 68, span: { sweep: 41, stagger: 32 }, mats, n: { walk: 4, attack: 4, slam: 4, sweep: 4, rise: 2, spill: 2, guard: 1, kneel: 1, stagger: 2, down: 3 }, laid: 26,
   make(m, p, f) {
     const o = pose(p, f), { g } = o, b = new Body(m, g, { hip: 17, waist: 19, sho: 28.6, head: 31.4, wide: 6.6 }), top = 17 - g.drop, lift = p === 'kneel' || p === 'down' ? 0 : 1.2, lagY = -g.sway * 1.5;
     /** 裾の襞。外衣の外の半径の倍率。 */

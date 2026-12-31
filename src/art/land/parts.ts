@@ -1,5 +1,5 @@
 // 三つの土地（農地・沼・高地）の小物に共通の部品：色と、輪・板・布・束・水たまりのような形。
-import { VoxelModel, pick, shade } from '../../render/voxel';
+import { type ColorFn, VoxelModel, pick, shade } from '../../render/voxel';
 import { C, hh, jit, mix, vn } from '../models';
 
 export type V3 = [number, number, number];
@@ -29,7 +29,7 @@ export const RUST = [0x7a4128, 0x6a3724, 0x8a4c2e], BONE = [0xb8ae94, 0xaaa088, 
 export const ROPE = [0x8a7850, 0x7c6b46], IRON = [0x3c3d44, 0x34353b, 0x45464e], PALE = [0x8d8a84, 0x99958e, 0x827f7a, 0xa29e96];
 
 /** 点の列をつなぐ棒。 */
-export function line(m: VoxelModel, pts: readonly V3[], r: number, c: Col): void { for (let i = 1; i < pts.length; i++) m.beam(pts[i - 1], pts[i], r, c); }
+export function line(m: VoxelModel, pts: readonly V3[], r: number, c: ColorFn): void { for (let i = 1; i < pts.length; i++) m.beam(pts[i - 1], pts[i], r, c); }
 /** a から b へ、sag だけたわむ縄。 */
 export function rope(m: VoxelModel, a: V3, b: V3, sag = 0, c: Col = col(ROPE)): void {
   const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 1.5));
@@ -51,13 +51,13 @@ export function disc(m: VoxelModel, at: V3, r: number, n: V3, f: (u: number, v: 
   }
 }
 /** 車輪：輻と鉄の輪。gone の向き（ラジアン）の前後が欠ける。 */
-export function wheel(m: VoxelModel, at: V3, r: number, n: V3, o: { gone?: number; c?: readonly number[]; thick?: number } = {}): void {
+export function wheel(m: VoxelModel, at: V3, r: number, n: V3, o: { gone?: number; c?: readonly number[]; thick?: number; spin?: number } = {}): void {
   const w = o.c ?? GREY;
   disc(m, at, r, n, (u, v, d) => {
     const a = Math.atan2(v, u), x = Math.round(u * 9), y = Math.round(v * 9);
     if (o.gone !== undefined && Math.abs(Math.atan2(Math.sin(a - o.gone), Math.cos(a - o.gone))) < 0.75 && d > 0.3) return 0;
     if (d * r > r - 1.15) return jit(pick(d * r > r - 0.5 ? IRON : w, x, y, 1), x, y, 1, 0.1);
-    return d * r < 1.1 || Math.abs(Math.sin(a * 3)) * d * r < 0.62 ? jit(pick(w, x, y, 2), x, y, 2, 0.08) : 0;
+    return d * r < 1.1 || Math.abs(Math.sin((a + (o.spin ?? 0)) * 3)) * d * r < 0.62 ? jit(pick(w, x, y, 2), x, y, 2, 0.08) : 0;
   }, o.thick ?? 0.6);
 }
 /** 垂れた布：(x0,y0)〜(x1,y1) の線から下へ len まで。裾は破れて揃わない。f は横 u（0〜1）と下への t（0〜1）から色を返す。 */

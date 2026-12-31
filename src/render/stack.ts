@@ -1,19 +1,16 @@
+import { inkRows } from './opaque';
 import type { Post } from './post';
 import { ColorPage, TexturePage, Shelf, shades, nextAtlasFrame, resetAtlases, type Tile } from './atlas';
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた画像は、大きな画像（アトラス）に敷き詰めて持つ。
-import { VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
+import { ANGLE_STEPS, angleIndex } from '../core/facing';
+import { SQ, VoxelModel, hash3 as hash3_, shade as shade_, matOf as matOf_, MAT as MAT_, LIT_PANE_HI } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 import { SNOW_STEPS } from './snow';
 // 焼く処理の重いループで使うので、import した値はローカル変数にコピーする（Vitest では import した値を使うたびにプロパティ参照に変換され、何倍も遅くなる）。
 const hash3 = hash3_, matOf = matOf_, shade = shade_, MAT = { ...MAT_ } as typeof MAT_;
 
-/** 画面の縦のつぶれ（見下ろしの角度）。 */
-export const SQ = 0.5;
-// 焼き込みの細かさ：焼いた画像の 1 ピクセルが、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
-// 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale ピクセルで焼く。
-// こうして、建物・木・人物のドットの太さを画面の上でそろえる。
-export const ANGLE_STEPS = 16;
+export { SQ, ANGLE_STEPS, angleIndex };
 
 /** 灯るガラスのマスクの一枚（灯るピクセルを囲む四角）。src の (sx, sy) から w × h の所を、画像の左上から (ox, oy) ずらして重ねる。 */
 export interface PaneMask {
@@ -29,6 +26,7 @@ export interface PaneMask {
 }
 
 export interface Baked {
+  ink: Uint16Array;
   /** 灯るガラスのマスク（灯る窓のある家だけ）。アトラスでは、画像の真下に並べて同じアトラスに入れ、一緒に空ける。 */
   panes?: PaneMask[];
   /**
@@ -244,18 +242,14 @@ export function model(name: ModelName, variant: number, snowy: number | false = 
   let m = models.get(key);
   if (m) return m;
   m = buildModel(name, variant);
-  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS);
+  if (sn) snowCover(m, name.length * 131 + variant, sn / SNOW_STEPS, name === 'testimony' || name === 'belonging');
   models.set(key, m);
   return m;
 }
 
-export function angleIndex(angle: number): number {
-  const step = (Math.PI * 2) / ANGLE_STEPS;
-  return ((Math.round(angle / step) % ANGLE_STEPS) + ANGLE_STEPS) % ANGLE_STEPS;
-}
-
 /**
  * 焼き込み済みの画像を返す。
+ * scale: 1 ボクセルを何ピクセルで焼くか。ワールドの 1 単位（人物のドット 1 つ）につき 1 ピクセル。建物は 2.5。
  * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。SCORCHED は崩さず焦げだけ。
  * cut: 0..1 建設の進み具合（1 で完成）。
  */
@@ -331,7 +325,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   page.keys.push(key);
   touch(page);
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: page.color, sx: x, sy: y + p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
-  const b: Baked = { color: page.color, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  const b: Baked = { color: page.color, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ink: inkRows(px.color.data, px.W, px.H), ax: px.ax, ay: px.ay, h: px.h, panes };
   baked.set(key, { b, page });
   return b;
 }
@@ -358,7 +352,7 @@ function standalone(px: BakedPixels): Baked {
   const panes = px.panes?.map((p): PaneMask => ({ group: p.group, src: color, sx: 0, sy: p.row, w: p.w, h: p.h, ox: p.ox, oy: p.oy }));
   const normal = new TexturePage(px.W, px.H);
   normal.put(0, 0, px.W, px.H, px.normal.data);
-  return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h, panes };
+  return { color, normal, sx: 0, sy: 0, sw: px.W, sh: px.H, ink: inkRows(px.color.data, px.W, px.H), ax: px.ax, ay: px.ay, h: px.h, panes };
 }
 
 /** 色の画像の下に並べた、灯るガラスのマスクの行の高さ。 */
@@ -520,6 +514,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // 下の端では切らない（ずらすと画像の中へ上がってくる行がある）。上の端は層ごとに切る。
   let baseN = 0;
   let baseO: Int32Array, baseSi: Int32Array, baseLx: Float32Array, baseLy: Float32Array;
+  // 奥行きは画面で半分になる。1 マスが 2px 未満だと、隣り合う 2 行の中心の間に
+  // 手前の面が丸ごと入ることがある。そこだけ、手前の面の候補とすぐ前のマスも控える。
+  let lip: Int32Array | undefined, lips = 0;
   {
     const e = ax, f = ay;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -533,15 +530,31 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     baseO = new Int32Array(cap); baseSi = new Int32Array(cap);
     baseLx = new Float32Array(detail ? cap : 0); baseLy = new Float32Array(detail ? cap : 0);
     const mw = m.w, md = m.d;
+    if (Math.abs(ib) > 1 || Math.abs(id) > 1) lip = new Int32Array(cap * 3);
+    // 直角の境界上で、次の行の逆変換と一行ずらした座標の丸めを揃える。
+    const bias = lip ? 1e-8 : 0;
     for (let Y = Y0; Y <= Y1; Y++) {
       const py = Y + 0.5 - f, px0 = X0 + 0.5 - e;
       // 行の中では、層の座標は X に比例して進む。
-      let lx = ia * px0 + ib * py + hw, ly = ic * px0 + id * py + hd;
+      let lx = ia * px0 + ib * py + hw + bias, ly = ic * px0 + id * py + hd + bias;
       let o = X0 + Y * W;
       for (let X = X0; X <= X1; X++, o++, lx += ia, ly += ic) {
         if (lx < 0 || ly < 0 || lx >= mw || ly >= md) continue;
         baseO[baseN] = o;
         baseSi[baseN] = (lx | 0) + (ly | 0) * mw;
+        if (lip) {
+          const x = lx + ib * 0.5, y = ly + id * 0.5;
+          if (x >= 0 && x < mw && y >= 0 && y < md) {
+            const mid = (x | 0) + (y | 0) * mw;
+            const u = lx + ib, v = ly + id;
+            const next = u >= 0 && u < mw && v >= 0 && v < md ? (u | 0) + (v | 0) * mw : -1;
+            if (mid !== baseSi[baseN] && mid !== next) {
+              lip[lips++] = o;
+              lip[lips++] = mid;
+              lip[lips++] = next;
+            }
+          }
+        }
         if (detail) {
           baseLx[baseN] = lx;
           baseLy[baseN] = ly;
@@ -565,6 +578,17 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         mapLy[n] = baseLy[j];
       }
       mapSrc[n++] = si;
+    }
+    // 上面は従来通り中心を採り、縁でだけ隙間に落ちる側面の色と法線を重ねる。
+    if (lip) for (let j = 0; j < lips; j += 3) {
+      const mid = lip[j + 1];
+      if (!filled[mid]) continue;
+      const next = lip[j + 2];
+      if (next >= 0 && filled[next]) continue;
+      const o = lip[j] - shift;
+      if (o < 0 || o >= WH) continue;
+      mapDst[n] = o;
+      mapSrc[n++] = mid;
     }
     return n;
   };

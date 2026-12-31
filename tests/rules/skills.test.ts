@@ -1,11 +1,12 @@
-// 技・変化・固有装備・能力・穢れ：どの組み合わせも動き、付けた物が技の動きを変える。
+// 技・細工・固有装備・能力・穢れ：どの組み合わせも動き、付けた物が技の動きを変える。
 import { describe, expect, test } from 'vitest';
 import { arena, foe, learn, run, wear } from '../helpers/game';
 import { SKILLS, SKILL_IDS } from '../../src/game/skills';
-import { MODS, MOD_IDS } from '../../src/game/mods';
+import { VIRTUES } from '../../src/game/properties';
+import { affects } from '../../src/game/accessories';
 import { UNIQUES, UNIQUE_IDS } from '../../src/game/uniques';
 import { makeItem, SLOTS } from '../../src/game/gear';
-import { kill } from '../../src/game/combat';
+import { hurtHero, kill } from '../../src/game/combat';
 import { TALENT_LIST } from '../../src/game/talents';
 import { skillReady } from '../../src/game/hero';
 import { TAINT_IDS } from '../../src/game/taints';
@@ -26,7 +27,29 @@ function cast(id: string, set: (g: Game) => void = () => undefined, ticks = 200)
   for (const f of weak) f.hp = 1;
   g.hero.spirit = g.stats.spirit = 999; g.hero.cds = {}; g.takeFx();
   const parts: string[] = [], d0 = g.tally.dealt;
-  for (let i = 0; i < ticks; i++) { g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5; run(g, 1, { skills: i < 60 ? 1 : 0 }); if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22); for (const e of g.takeFx()) if (e.k !== 'hit') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.length}/${g.patches.length}/${g.allies.length}`); }
+  for (let i = 0; i < ticks; i++) {
+    const { seal, lamps } = g.relics.prayers;
+    const { mirror, biers } = g.relics.retinue;
+    if (mirror) parts.push(`背の鏡${mirror.t}`);
+    for (const p of biers) parts.push(`棺${p.age}/${p.x}/${p.y}/${p.spent}`);
+    const { tongue, chain, bell, shoes, splints } = g.relics.iron;
+    if (shoes) parts.push(`鉄靴${shoes.steps}/${shoes.still}`);
+    if (tongue) parts.push(`振り子${tongue.d}/${tongue.t}`);
+    if (chain) parts.push(`鎖${chain.t}/${chain.seen.size}`);
+    if (bell) parts.push(`影${bell.r}/${bell.t}`);
+    if (splints.length) parts.push(`髄${splints.length}`);
+    const { mask, leeches, fuses } = g.relics.alchemy;
+    if (mask) parts.push(`吸い口${mask.x}/${mask.y}/${mask.t}/${mask.taken}`);
+    for (const q of leeches) parts.push(`蛭${q.host.id}/${q.t}`);
+    for (const q of fuses) parts.push(`油${q.x}/${q.y}/${q.n}/${q.t}`);
+    for (const p of g.patches) if (p.tide) parts.push(`流れ${p.x}/${p.y}/${p.tide.travel}`);
+    if (seal) parts.push(`指先${seal.x}/${seal.y}/${seal.life}`);
+    for (const p of lamps) parts.push(`聖灯${p.x}/${p.y}/${p.life}`);
+    g.hero.spirit = 999; g.hero.hp = g.stats.hp * 0.5;
+    run(g, 1, { skills: i < 60 ? 1 : 0 });
+    if (id === 'aegis' && i === 18) hurtHero(g, 16, 'cut', g.hero.x + 21, g.hero.y);
+    if (id === 'riposte' && i === 6) foe(g, 'skeleton', 22);
+    for (const e of g.takeFx()) if (e.k !== 'hit' && e.k !== 'relic') parts.push(`${e.k}${e.r ? Math.round(e.r) : ''}`); parts.push(`${Math.round((g.hero.cds[id] ?? 0) * 10)}/${Math.round(g.hero.hp * 10)}/${g.shots.map(s => [Math.round(s.x), Math.round(s.y), s.r, s.pierce, s.ret].join('.')).join('|')}/${g.patches.length}/${g.allies.length}`); }
   return { dealt: g.tally.dealt - d0, trace: parts.join(), g };
 }
 
@@ -42,22 +65,31 @@ describe('技', () => {
     expect(r.g.hero.cds[id] !== undefined || r.trace.length > 0).toBe(true);
     if (!['oil', 'smoke', 'aegis', 'raise', 'shadow', 'warcry', 'riposte', 'warden', 'vault'].includes(id)) expect(r.dealt, id).toBeGreaterThan(0);
   });
-  test('付けられる変化はどれも、付けた技の働きを変える', () => {
-    const dull: string[] = [];
-    for (const m of MOD_IDS) {
-      const fits = SKILL_IDS.filter((s) => MODS[m].fit(SKILLS[s]));
-      expect(fits.length, m).toBeGreaterThan(1);
-      const works = (id: string): boolean => { const long = m === 'linger' ? 900 : 200, base = cast(id, undefined, long), on = cast(id, (g) => { g.skillMods[id] = [m]; g.skillBar[0] = { id, mods: [m] }; }, long); return base.trace !== on.trace || Math.abs(base.dealt - on.dealt) >= 1; };
-      if (!fits.some(works)) dull.push(m);
+  test('装備で変わる技を実際に放ち、着弾数・軌道・発動時刻・消費資源を照合する', () => {
+    for (const property of ['setpiece', 'fan', 'miniature', 'hallow', 'blight', 'radius', 'stake', 'drill', 'fork', 'return']) {
+      const v = VIRTUES[property];
+      const targets = SKILL_IDS.filter(id => affects(SKILLS[id], property) && (!v.weapon || v.weapon.includes(SKILLS[id].fam as Family)));
+      expect(targets.length, property).toBeGreaterThan(0);
+      const works = targets.some(id => {
+        const base = cast(id);
+        const changed = cast(id, g => {
+          const slot = SLOTS.find(q => q.kind === v.kinds[0])!;
+          if (slot.kind === 'weapon') g.gear.weapon!.virtues = [property];
+          else wear(g, slot.kind === 'hands' ? 'gauntlets' : 'ring', slot.slot, { virtues: [property] });
+        });
+        return changed.trace !== base.trace || Math.abs(changed.dealt - base.dealt) >= 1;
+      });
+      expect(works, property).toBe(true);
     }
-    expect(dull).toEqual([]);
   });
   test('固有装備はどれも、名指しの技の動きを変える', () => {
     const dull: string[] = [];
     for (const u of UNIQUE_IDS) {
       const d = UNIQUES[u]; if (!d.skill) continue;
-      const wearU = (g: Game): void => { const it = makeItem(g.rng, { level: 1, unique: u }); it.affixes = []; if (d.kind !== 'weapon' || d.base === BASE[SKILLS[d.skill!].fam]) g.gear[d.kind === 'ring' ? 'ring1' : d.kind as 'head'] = it; };
-      const base = cast(d.skill), on = cast(d.skill, wearU);
+      const wearU = (g: Game): void => { const it = makeItem(g.rng, { level: 1, unique: u, source: 'smith' }); it.affixes = []; if (d.kind !== 'weapon' || d.base === BASE[SKILLS[d.skill!].fam]) g.gear[d.kind === 'ring' ? 'ring1' : d.kind as 'head'] = it; };
+      // 渡し守の銅貨は二投目で決める。他の手甲でも、地面に残る一投目の条件をそろえる。
+      const prepare = (g: Game): void => { if (d.skill === 'hurl') g.stuck.push({ x: g.hero.x + 100, y: g.hero.y, dir: 0, t: 12 }); };
+      const base = cast(d.skill, prepare), on = cast(d.skill, g => { prepare(g); wearU(g); });
       if (base.trace === on.trace && Math.abs(base.dealt - on.dealt) < 1) dull.push(`${u}（${d.skill}）`);
     }
     expect(dull).toEqual([]);
@@ -75,7 +107,7 @@ test('武器の技は、その武器を持つ間だけ使える。力の技は�
 });
 
 test('分かれる・飛び移る・並ぶ・掴まれないと書いた品は、その通りに動く', () => {
-  const got = (skill: string, uniq: string | null): Game => { const g = arena(); g.level = 30; if (BASE[SKILLS[skill].fam]) wear(g, BASE[SKILLS[skill].fam]); learn(g, skill); if (uniq) { const u = makeItem(g.rng, { level: 30, unique: uniq }); g.gear[SLOTS.find((s) => s.kind === u.kind)!.slot] = u; g.refresh(); } g.hero.spirit = 500; return g; };
+  const got = (skill: string, uniq: string | null): Game => { const g = arena(); g.level = 30; if (BASE[SKILLS[skill].fam]) wear(g, BASE[SKILLS[skill].fam]); learn(g, skill); if (uniq) { const u = makeItem(g.rng, { level: 30, unique: uniq, source: 'smith' }); g.gear[SLOTS.find((s) => s.kind === u.kind)!.slot] = u; g.refresh(); } g.hero.spirit = 500; return g; };
   const mire = (u: string | null): number => { const g = got('mire', u); run(g, 40, (i) => ({ skills: i === 1 ? 1 : 0 })); return g.patches.filter((p) => p.kind === 'rot').length; };
   expect(mire(null)).toBe(1); expect(mire('broodshell')).toBe(3);
   const bells = (u: string | null): number => { const g = got('knell', u); run(g, 60, (i) => ({ skills: i === 1 ? 1 : 0 })); return g.patches.filter((p) => p.kind === 'bell').length; };

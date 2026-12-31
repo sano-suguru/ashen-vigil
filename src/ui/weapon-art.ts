@@ -58,15 +58,48 @@ export const WEAPON: Record<string, Draw> = {
   rite2(p) { haft(p, 0, 31, C.earth, 2.8); for (const x of [18.6, 24.4]) p.sweep([[21.8, 6.4], [x, 14]], 1.2, C.gold, { w0: 1, w1: 1, k: 0, base: 1 }); p.orb(21.4, 18.4, 5.8, C.gold); p.flat(curve([[15.6, 17], [21.4, 18.6], [27.2, 17], [27.2, 18.4], [21.4, 20], [15.6, 18.4]]), C.gold[3], true); for (const x of [18, 21, 24]) p.flat([[x, 20.4], [x + 1.4, 20.4], [x + 1.4, 22], [x, 22]], C.flame[1], true); p.solid(curve([[16.6, 14.6, 1], [18.6, 11.4], [21.4, 10], [24.2, 11.4], [26.2, 14.6, 1]]), C.gold, { r: 2 }); p.sweep([[21, 9], [17.6, 6], [20, 3], [17, 0.6]], 1.9, C.smoke, { peak: 0.4, base: 1.4, k: 0.6 }); },
   rite3(p) { haft(p, 0, 17, C.bone, 2.8); p.sweep([xy(16), xy(21, -2), xy(26, -7.4), xy(32.4, -4), xy(32.4, 3), xy(27, 6.8), xy(23, 3), xy(26, -0.4)], 3.4, C.gold, { w0: 3, w1: 1.4, peak: 0.3, ink: true, r: 1.8 }); knob(p, 15.4, 2.9, C.gold); p.orb(...xy(15.4), 1.4, C.blood); band(p, 8, 2, C.gold); knob(p, 0, 1.8, C.gold); },
   // ───── 固有
+  wellchain(p) {
+    p.orb(17.6, 17.9, 9.8, C.dusk);
+    p.orb(17.6, 17.9, 8.8, C.steel);
+    p.orb(17.6, 17.9, 6.7, C.wood);
+    for (const x of [15, 19.4]) p.rod(x, 12.1, x, 23.7, 0.8, C.earth);
+    p.rod(10, 17.5, 25, 17.5, 2, C.dusk);
+    p.orb(17.5, 17.5, 2.4, BRASS);
+    for (let i = 0; i < 4; i++) hoop(p, 18.3 + i, 19.1 + i * 2.2, 1.68, 1.15, i % 2 ? C.steel : C.dusk);
+    S(p, [[9, -2], [31, -1.3], [33, 1], [29, 5.1], [25, 5.3], [29, 2.2], [27, 1.2], [9, 1]], C.steel);
+    hilt(p, 8, 4, BRASS, C.earth, 6, 1);
+  },
   thousand(p) { for (const [x, y] of [[3, 9.6], [15.6, 26.4], [21.4, 20]] as const) { const a = axis(x, y, x + 5.6, y - 5.6); p.rod(...axy(a(0)), ...axy(a(3)), 1.4, C.dusk); p.solid([a(2.6, -1), a(8, -0.9), a(9.6, 0), a(8, 0.9), a(2.6, 1)], C.dusk, { r: 1, base: 1 }); p.solid([a(2, -2.4), a(3.2, -2.4), a(3.2, 2.4), a(2, 2.4)], C.dusk, { base: 1 }); } blade(p, 10, 35, 3.6); hilt(p, 9.4, 7.4, C.gold, C.dusk, 6.6, 2.4); },
   headsman(p) { S(p, [[9.6, -4.4], [33, -5.6], [33, 5.6], [9.6, 4.4]], RIM, { r: 4, base: 1.6, k: 1.7 }); p.flat(on([[13, 3.4], [33, 4], [33, 5.6], [12, 4.6]]), C.blood[1], true); for (const [t, u, l] of [[29, 0.6, 3], [24, -1, 5], [18, 1, 3]] as const) p.sweep([xy(t, 4.4), xy(t, 4.4 - l + u)], 2, C.blood, { w0: 2, base: 1.6, k: 0.6 }); p.hole(on([[28, -2.4], [30.4, -2.4], [30.4, 0], [28, 0]]), RIM[5]); hilt(p, 9, 6.4, RIM, C.earth, 7.4, 0); },
   furrow(p) { haft(p, 0, 20, C.wood, 3); p.sweep([xy(5, 1), xy(9, 7), xy(14, 6), xy(17, 1)], 2.7, C.wood, { w0: 2.4, w1: 2.4, ink: true }); B(p, [[18, -3, 1], [22, -6.6], [27, -5.4], [35, 0, 1], [30, 5], [23, 8.6, 1], [22, 4], [18, 3, 1]], RIM, { r: 3.6, base: 1.7, k: 2 }); p.flat(on([[34.4, 0], [29.6, 4.4], [24, 7.4], [24.6, 5.6], [29, 3], [32, 0]]), C.steel[0], true); p.orb(...xy(22, 8.6), 1.7, C.oil); p.orb(24.6, 21, 1.5, C.oil); },
   hedge(p) { for (const [t, s, l] of [[5, 1, 5.4], [9, -1, 6], [13.6, 1, 6.6], [18, -1, 6.4]] as const) S(p, [[t - 1.4, 0], [t + 3.4, s * l], [t + 2, 0]], C.leaf, { r: 1.6, base: 1 }); haft(p, 0, 22, C.leaf, 3.4); for (const [t, s] of [[8, 1], [16, -1]] as const) B(p, [[t, s], [t + 1, s * 5], [t + 5, s * 6.4, 1], [t + 4, s * 2]], C.leaf, { r: 1.8 }); B(p, both([[20.6, -1.6, 1], [23, -3.8], [28, -2.6], [35, 0, 1]]), C.bone, { r: 2.8, base: 1.6 }); band(p, 19, 2.4, C.earth, 2.4); },
   longnail(p) { S(p, both([[5, -3.4], [22, -1.9], [35, 0]]), [0xd0a898, 0x966c68, 0x684a50, 0x48323e, 0x30202c, 0x180e16], { r: 3, base: 1.7, k: 2 }); B(p, [[1.4, -6.6], [4, -6.8, 1], [5.6, -4], [5.6, 4], [4, 6.8, 1], [1.4, 6.6], [0.4, 0]], [0xd0a898, 0x966c68, 0x684a50, 0x48323e, 0x30202c, 0x180e16], { r: 2.6, base: 1.5 }); for (const t of [12, 17, 24]) p.flat(on([[t, -0.4], [t + 2, 0.6], [t + 1, 1.4]]), 0xb8623c, true); },
+  pestle(p) {
+    haft(p, 0, 23, C.wood, 3.2);
+    p.rod(...xy(7), ...xy(13), 4, C.blood);
+    p.orb(16.5, 11.6, 10.8, RIM);
+    p.orb(17.9, 10.4, 9.44, C.earth);
+    hoop(p, 17.9, 10.4, 9.5, 1.95, C.dusk);
+    for (let i=0; i<5; i++) {
+      const a = 1.256 * i + 2;
+      p.rod(17.9 + Math.cos(a) * 3, 10.4 + Math.sin(a) * 3, 17.9 + Math.cos(a + 0.34) * 7, 10.4 + Math.sin(a + 0.34) * 7, 1.42, C.dusk);
+    }
+    p.orb(17.9, 10.4, 2.23, BRASS);
+  },
   clapper(p) { haft(p, 4, 20, RIM, 3.4); hoop(p, ...xy(2.4), 3.6, 1.9, RIM); B(p, both([[17, -1.6, 1], [21, -5], [27, -6.4], [32, -4], [33.6, 0]]), C.gold, { r: 5, base: 1.5, k: 2 }); p.flat(on([[20, -5.4], [21.2, -5.8], [21.2, 5.8], [20, 5.4]]), C.gold[3], true); band(p, 13.6, 2.4, RIM); },
   judge(p) { haft(p, 0, 30, RIM, 3); S(p, [[16.6, -9.4], [28.6, -9.4], [28.6, 9.4], [16.6, 9.4]], C.gold, { r: 3, base: 1.5 }); for (const u of [-7, 5]) S(p, [[16, u], [29.2, u], [29.2, u + 2], [16, u + 2]], C.holy, { r: 1, base: 0.8, ink: false }); p.flat(on([[18.6, -0.8], [26.6, -0.8], [26.6, 0.8], [18.6, 0.8]]), C.gold[4], true); p.flat(on([[22.4, -3], [24, -3], [24, 3], [22.4, 3]]), C.gold[4], true); knob(p, 0, 2.2, C.gold); band(p, 11, 2.2, C.gold); },
   murder(p) { const q: Ramp = [0xa8b4d8, 0x5c6694, 0x3a4068, 0x262a48, 0x181a30, 0x0a0a16]; for (let i = 0; i < 9; i++) { const t = 2 + i * 3.6, e = Math.abs(i - 4), u = -7 + e * e * 0.5; B(p, [[t - 1, u + 3, 1], [t - 1.4, u - 2], [t + (i - 4) * 0.4, u - 6.4 + e * 0.4, 1], [t + 2.4, u - 2], [t + 2.4, u + 3, 1]], q, { r: 1.6, base: 1.5 }); } bow(p, C.earth, 2.9, 0, { half: 13, d: 10, grip: C.blood }); },
   starfall(p) { bow(p, [0xf4f4ff, 0xa8b4f0, 0x6470b8, 0x3e4482, 0x282a58, 0x12112a], 3.6, 3, { half: 11.8, d: 13.6, tip: C.gold, grip: C.gold, string: 0xfff4c0 }); p.burst(8.4, 8.4, 6.4, [C.holy[2], C.holy[0]], 4, 0, 3); p.burst(20.6, 20.4, 3.8, [C.holy[1], C.holy[0]], 4, 0, 3); p.dots([[24, 25], [15, 24]], C.holy[1]); },
+  winter(p) {
+    haft(p, 1, 18, C.wood, 2.95);
+    p.sweep([xy(15), xy(12, 4), xy(8, 6), xy(7, 8)], 2.4, C.blood);
+    for (let i = 0; i < 5; i++) {
+      const w = 7.5 - 0.32 * i * i;
+      p.rod(...xy(16 + i * 3, -w), ...xy(16 + i * 3, w), 4.1, i % 2 ? BRASS : C.gold);
+    }
+    for (const k of [-1, 1]) p.orb(...xy(18.2, k * 3.6), 1.8, C.dusk);
+    p.orb(...xy(31), 1.65, C.wood);
+  },
   vigil(p) { haft(p, 0, 20, RIM, 2.8); p.sweep([xy(17.6, -8.6), xy(15.6, -5), xy(15.6, 5), xy(17.6, 8.6)], 3, RIM, { w0: 2.4, w1: 2.4, ink: true }); for (const u of [-8.4, 8.4, 0]) { const [x, y] = xy(u ? 19 : 20, u); p.solid([[x - 1.7, y - 3], [x + 1.7, y - 3], [x + 1.7, y + 2.4], [x - 1.7, y + 2.4]], C.bone, { r: 1.6, base: 1.2 }); flame(p, x, y - 2.4, 6.4, 3.8, 0.08); } },
   handbell(p) { haft(p, 1, 14, C.wood, 3.4); B(p, [[12.6, -2, 1], [14.4, -4.4], [20, -5.2], [25, -7.4], [28.6, -9.8, 1], [30, 0], [28.6, 9.8, 1], [25, 7.4], [20, 5.2], [14.4, 4.4], [12.6, 2, 1]], C.gold, { r: 5, base: 1.6, k: 2 }); p.flat(on([[24, -7.4], [25.4, -8], [26.4, 0], [25.4, 8], [24, 7.4], [25, 0]]), C.gold[3], true); knob(p, 31, 2.4, C.gold); knob(p, 1, 2.2, C.gold); },
   thirdswing(p) { haft(p, 0, 27, C.wood, 3); for (const s of [-1, 1]) p.sweep([xy(24, 0), xy(24.6, s * 5), xy(22, s * 9.6), xy(15.4, s * 13.6)], 5, C.steel, { w0: 4.8, peak: 0.1, ink: true, r: 2.4, base: s < 0 ? 1.4 : 1.8 }); S(p, both([[26, -2.2], [34.6, 0]]), C.steel, { r: 2, base: 1.6 }); S(p, [[21, -2.8], [27.6, -2.8], [27.6, 2.8], [21, 2.8]], RIM, { r: 2, base: 1.5 }); },

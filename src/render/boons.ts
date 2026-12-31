@@ -1,7 +1,19 @@
 // 装備に宿る特別な効果の絵（src/game/virtues.ts）。技の絵を借りると、拾っても新しく見えず、技を使ったのと区別も付かない。
-// 名の持ち主の道具（杭・切り石・肉切り包丁・角灯・割り符）を、その場に出す。
+// 名の持ち主の道具（杭・切り石・角灯・割り符）を、その場に出す。
 // 地に立てた蝋燭の輪は敵の大技の印なので、こちらでは使わない。体の手前に立つ物は低くし、主人公を隠さない。
-import { GLOW, Sheet, cel, dith, noise, rand, type Cel, type P3 } from './cels';
+import { breakSeal } from './wounds';
+import { GARMENTS } from './garments';
+import { EARTH_ART } from './earth-art';
+import { RITE_ART } from './rite-art';
+import { ARCHERY_ART } from './archery-art';
+import { JAVELIN_ART } from './javelin-art';
+import { RETINUE_ART } from './retinue-art';
+import { MACE_ART } from './mace-art';
+import { IMPACT_ART } from './impact-art';
+import { IRON_ART } from './iron-art';
+import { ALCHEMY_ART } from './alchemy-art';
+import { PRAYER_ART } from './votives';
+import { GLOW, Sheet, cel, dith, noise, rand, turnOf, type Cel, type P3 } from './cels';
 import { BLOOD, BONE, EARTH, FIRE, HOLY, SMOKE, STEEL, STONE, WOOD, at4, dust, flames, hump, rocks, shard, bone, spray, twine, EDGE, type Strike } from './strikes';
 import { bellModel, belfryModel, blockModel, flaskModel, skullModel, stakeModel, watchLampModel } from '../art/stack/fxprops';
 import { hero } from '../art/stack/hero';
@@ -34,10 +46,57 @@ export function glass(s: Sheet, side: 1 | -1, k: number, f: number): void {
     for (let y = -h - 1; y <= h + 1; y++) for (let x = -7; x <= 7; x++) { const e = Math.abs(x) / w + Math.abs(y) / h, o = Math.abs(x) / (w + 1) + Math.abs(y) / (h + 1.4); if (o > 1) continue; s.dot(Math.round(X) + x, Math.round(Y) + y, e > 0.99 || Math.abs(x + y * 0.4) < 0.6 && i % 2 === 0 ? LEAD : lit && Math.abs(x - y * 0.5) < 1.6 ? 0xffffff : x + y < -2 ? P[0] : x + y < 3 ? P[1] : P[2], e < 0.99 && x + y < 3 ? 0.5 : 0); }
   }
 }
+// 甲冑の背に溜めた棘。三本で開き、次の一撃をどの向きで受けるか選べる。
+export function quills(n: number, dir: number): Cel | null {
+  const a = turnOf(dir, 32);
+  return cel(`quills|${a}|${n}`, () => {
+    const s = new Sheet(a * Math.PI / 16, 26, 46);
+    for (let i = 0; i < n; i++) {
+      const v = [0, 1, -1][i], up = i ? 20 : 24;
+      s.blade([-6, v*3, up-4], [n === 3 ? -20 : -15, v*(n === 3 ? 10 : 6), up + 6],
+        t => (1-t)*1.4 + 0.38, (t,y) => t < 0.25 ? BLOOD[1] : y < 0 ? BONE[0] : BONE[2], INK);
+    }
+    return s;
+  });
+}
+
+export const watchlight = (t: number): Cel | null => {
+  const f = Math.floor(t*9) % 8;
+  return cel(`watchlight|${f}`, () => {
+    const s = new Sheet(0, 37, 35);
+    s.plane(0, 0, 0, 31, (x,y,X,Y) => dith(X, Y, 0.68 * (1 - Math.hypot(x+16,y-4)/14)) ? 0xae7b48 : 0);
+    s.model(watchLampModel(true), [-16,4,0], 0.6, 0, 1.18);
+    for (const u of [0, 4]) {
+      const z = (f + u) % 8;
+      s.put([-16 + Math.sin(z)*2, 4, 13+z], z < 4 ? 0xffbc60 + G : 0xad7040, 0.74, 1, 2);
+    }
+    return s;
+  });
+};
+
 export const glassCel = (front: boolean, f: number): Cel | null => cel(`glass|${front}|${f % 121}`, () => { const s = new Sheet(0, 34, 58); glass(s, front ? 1 : -1, 1, f % 121); return s; });
 
 const COIN = [0xffe9a0, 0xe0b040, 0x94681e] as const;
 const coin = (s: Sheet, p: P3, spin: number): void => { const [X, Y] = s.at(p), w = [2, 1, 0, 1][spin & 3]; for (let j = -2; j <= 2; j++) for (let i = -w - 1; i <= w + 1; i++) { const e = Math.hypot(i / (w + 0.6), j / 2.3); s.dot(Math.round(X) + i, Math.round(Y) + j, e > 1 ? INK : i < 0 || !w ? COIN[0] : j > 0 ? COIN[2] : COIN[1], e > 1 ? 0 : 0.4); } };
+// 兜の看破。目が開くと同時に脚を止め、印が切れる直前に閉じる。
+const EYELIDS = [
+  ['...kkkkkkkkk...', 'kkkbbbbbbbbbkkk', '...kkkkkkkkk...'],
+  ['....kkkkkkk....','..kkbbwwwbbkk..','kkwwwwdkdwwwwkk','..kkbbhhhbbkk..','....kkkkkkk....'],
+  ['.....kkkkk.....','...kkbbbbbkk...','..kbwwhhhdhwbk.','.kbwwhgdkdhwwk.','kbwwwhdkkdhwwwk','.kkwwhdkddhwwk.','...kkwhhhwwkk..','.....kkkkkk....'],
+];
+const LID_INK: Record<string, number> = { k: INK, b: 0xb28a57, w: 0xeedbb1, d: 0x685140, h: 0x8ddbc3, g: G + 0xb3e2d9 };
+function lid(seconds: number): number {
+  const t = Math.min(seconds, 3 - seconds, Math.abs(seconds - 1.64));
+  return t < 0.04 ? 0 : t < 0.115 ? 1 : 2;
+}
+export function eyeCel(seconds: number): Cel | null {
+  const n = lid(seconds);
+  return cel(`notice|${n}`, () => {
+    const s = new Sheet(0, 12, 12, 5), eye = EYELIDS[n];
+    icon(s, 0, -6 - (eye.length >> 1), eye, LID_INK);
+    return s;
+  });
+}
 /** 賞金の触れ書き。釘で留めた羊皮紙に、顔の影と赤い蝋の封。 */
 const BILL = ['......kkk......', '..kkkkknkkkkk..', '.kaaaaannaaaabk', '.kabbbbbbbbbabk', '.kaaaakkkaaabk.', '.kaaakkkkkaabk.', '.kaaakkkkkaabk.', '.kaaaakkkaaabk.', '.kaakkkkkkkabk.', '.kaaaaaaaaaabk.', '.kabbbbbbaarrk.', '.kaaaaaaaarrrrk', '.kabbbbaaakrrkk', '..kkaakkbbkkrk.', '....kk..kk..k..'];
 const BILL_INK: Record<string, number> = { k: INK, a: 0xe6d6a8, b: 0x9a8454, n: 0xb0b4bc, r: 0xb0302a };
@@ -47,6 +106,27 @@ export const billCel = (f: number): Cel | null => { const g = f % 8; return cel(
 const JACK = [['.k.....k.', '.kk...kk.', '.kkk.kkk.', '..kkkkk..', '...khkkb.', '..kkkk...', '.kk......'], ['.........', '....kkb..', '.kkkkkkk.', 'kkkkkkkkk', 'kk.khk.kk', 'k..kk...k', '..kk.....']];
 
 export const BOONS: Record<string, Strike> = {
+  intercede: { n: 7, fps: 23, turn: 1, reach: () => 20, up: 9, down: 8, front: 18, air: breakSeal },
+  ...PRAYER_ART,
+  ...ALCHEMY_ART,
+  ...IRON_ART,
+  ...IMPACT_ART,
+  ...MACE_ART,
+  ...GARMENTS,
+  ...RETINUE_ART,
+  ...JAVELIN_ART,
+  ...ARCHERY_ART,
+  ...RITE_ART,
+  ...EARTH_ART,
+  riverCoin: { n: 9, fps: 21, turn: 1, reach: () => 24, up: 25,
+    air(s, f) { coin(s, [0, 0, 18 - f * f / 5], f); },
+    ground(s, f) {
+      for (const q of [0, 3]) {
+        const r = 3 + f * 2 - q;
+        if (r > 0) s.plane(0, 0, 0, r + 1, (x, y, X, Y) =>
+          Math.abs(Math.hypot(x,y) - r) < 1 && dith(X,Y,1 - f / 11) ? (q ? 0x2b4a56 : 0xaccac5) : 0);
+      }
+    } },
   again: { n: 7, fps: 15, turn: 16, reach: () => 34, up: 58, front: -6, // 二度死んだ兵：同じ一打をなぞる、紫がかった兵の影。振り終えると網目に崩れる
     ground(s, f) { s.plane(0, 0, 0, 32, (x, y, X, Y) => (Math.hypot(x - 13, y + 15) < 11 && dith(X, Y, 0.7 - f * 0.09) ? 0x181022 : 0)); },
     air(s, f) { s.model(mono(hero(SOLDIER, 'shield', 'attack', Math.min(2, f >> 1), 1, 'sword'), [0xc8b0f0, 0x8268b0, 0x4c386e, 0x241a36]), [13, -15, 0], -1.5708, 0, at4(f, [0.8, 1, 1, 0.95, 0.75, 0.5, 0.25])); } },
@@ -71,14 +151,37 @@ export const BOONS: Record<string, Strike> = {
   footing: { n: 12, fps: 13, turn: 1, reach: (r) => r + 8, up: 16,
     ground(s, f, r) { const R = r + 4, k = f / 5; s.plane(0, 0, 0, R, (x, y) => { const d = Math.hypot(x, y) / R, a = Math.atan2(y, x), ring = Math.floor(d * 3.2), n = [5, 9, 14, 18][ring] ?? 18, u = ((a + 3.1416) / 6.283) * n + ring * 0.5, c = Math.floor(u), e = Math.max(Math.abs((u - c) - 0.5) * 2, Math.abs(d * 3.2 - ring - 0.5) * 2); if (ring > 2 || rand(c % n, ring, 2) * 0.7 + ring * 0.12 > k || f > 8 && rand(c, ring, 5) < (f - 8) * 0.28) return 0; return e > 0.84 ? 0x14100c : y - Math.cos(u) > 0.4 * R * d ? 0x4a443a : rand(c, ring, 9) > 0.5 ? 0x8a8070 : 0x6e6658; }); },
     air(s, f, r) { for (let i = 0; i < 6; i++) { const a = i * 1.05, d = r * 0.9; if (f < 6) s.puff([Math.cos(a) * d, Math.sin(a) * d, 1 + f * 0.6], 3.6 - f * 0.4, EARTH, 0.8 - f * 0.12, i); } if (f >= 6) s.put([r * 0.7, 2, 2], STONE[0]); if (f >= 6) for (let i = 0; i < 6; i++) s.put([Math.cos(i) * r, Math.sin(i) * r, 1], STONE[1]); } },
-  /** 屠殺人：肉切り包丁が落ち、溜めた血だけが噴く。腐りの緑も骨も混ぜない。 */
-  cleaver: { n: 9, fps: 17, turn: 1, reach: (r) => r * 1.35, up: 80, seeds: 2, ahead: 6,
-    ground(s, f, r, q) { const R = r * at4(f, [0.3, 0.6, 0.85, 1]); s.plane(0, 0, 0, R * 1.2, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (R * (0.55 + 0.6 * noise(Math.cos(a) * 3.4 + 9, Math.sin(a) * 3.4 + 9, q))); return d > 1 || f > 6 && !dith(X, Y, 1.2 - (f - 6) * 0.35) ? 0 : d > 0.86 ? BLOOD[1] : noise(x * 0.13 + 9, y * 0.2 + 9, q) > 0.66 ? BLOOD[0] : d > 0.4 ? BLOOD[2] : BLOOD[3]; }); },
-    air(s, f, r, q) { const t = (f + 0.5) / 9;
-      if (f) for (const i of deep(s, 9, (i) => [Math.cos(i * 0.698 + q), Math.sin(i * 0.698 + q)])) { const a = i * 0.698 + q, w = 0.65 + 0.5 * rand(i, q), pts = Array.from({ length: 7 }, (_, j) => { const u = Math.max(0, t * 1.5 - j * 0.055), d = r * 1.05 * w * u; return { p: [Math.cos(a) * d, Math.sin(a) * d, Math.max(0, 5 + 125 * w * u * (1 - u * 1.05))] as P3, w: Math.max(0.8, (5.6 - j * 0.7) * (1.15 - t * 0.8)) }; }); s.stroke(pts, (_u, e) => (e > 0.72 ? BLOOD[3] : e < 0.3 ? 0xe25a4c : BLOOD[i % 2])); }
-      const z = at4(f, [34, 6, 4, 4, 4, 4, 4]), k = at4(f, [1, 1, 1, 1, 0.75, 0.45, 0.2]); if (f < 7) { const [X, Y] = s.at([0, 0, z]); // 刃は幅広の四角。角に掛け金の穴
-        icon(s, X + 6, Y - 17, ['......kkkkk', '.....kwwwwk', '....kwwwwwk', '...kddkkkkk', '..kddk.....', '..kkk......'], { k: INK, w: 0x9a7448, d: 0x6e4e30 }, k);
-        for (let y = 0; y < 13; y++) for (let x = 0; x < 19; x++) { const X1 = Math.round(X) - 14 + x + Math.round(y * 0.3), Y1 = Math.round(Y) - 13 + y; if (k < 1 && !dith(X1 + 64, Y1 + 64, k)) continue; const e = x === 0 || x === 18 || y === 0 || y === 12, hole = Math.hypot(x - 4, y - 4) < 1.5; if (hole && !e) continue; s.dot(X1, Y1, e ? INK : y > 10 ? 0xf4f9ff : y > 8 ? STEEL[1] : noise(x * 0.3 + 4, y * 0.3 + 4, 3) > 0.6 && y > 4 ? BLOOD[1] : x + y < 9 ? 0x9aa0a8 : 0x6c727c, y > 10 && f < 3 ? 1 : 0); } } } },
+  /** 屠殺人：地を走る血の筋。重なる敵の向こうにも、刃先がきらめく。 */
+  cleaver: { n: 9, fps: 19, turn: 1, reach: (r) => r * 1.12, up: 22, seeds: 2,
+    ground(s, f, r, q) {
+      const front = r * at4(f, [0.36, 0.64, 0.87, 1]);
+      s.plane(0, 0, 0, front, (x, y, X, Y) => {
+        const a = Math.atan2(y, x) * 5, d = Math.hypot(x, y) / front;
+        if (d > 1 || !dith(X, Y, 1.36 - f * 0.14)) return 0;
+        const m = noise(Math.cos(a) * 1.6 + d * 1.4 + 12, Math.sin(a) * 1.6 + 12, q);
+        if (m + 0.15 * noise(20 + x / 4, 20 + y / 3, q) < 0.39 + d * 0.36) return 0;
+        return d > 0.82 && f < 4 ? BLOOD[0] : m < 0.72 || d < 0.27 ? BLOOD[3] : BLOOD[2];
+      });
+    },
+    air(s, f, r, q) {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.898 + q * 0.66, t = (f + 0.65 + rand(i, q)) / 7.5;
+        if (t > 1) continue;
+        const point = (u: number): P3 => {
+          const d = r * (0.26 + u * (0.52 + 0.22 * rand(i, 7, q)));
+          return [Math.cos(a) * d, Math.sin(a) * d, hump(u) * (8 + 8 * rand(i, 6, q))];
+        };
+        const p = point(t);
+        if (Math.abs(s.at(p)[0]) < 9 && s.at(p)[1] < 5) continue;
+        s.line(point(Math.max(0, t - 0.23)), p, BLOOD[2], 1, 2.5);
+        s.put(p, f < 3 ? 0xe15042 : BLOOD[0], 0, 2);
+      }
+      if (f < 4) {
+        const a = q ? 2.9 : 0.24, p = (v: number): P3 => [Math.cos(a + v) * r * 0.82, Math.sin(a + v) * r * 0.82, 9 - f * 2 + 9 * v];
+        s.stroke([-0.42, -0.25, -0.1, 0.03, 0.21].map((v, i) => ({ p: p(v + f * 0.12), w: [1, 2, 3.2, 2, 0.5][i] })),
+          (t, e) => e > 0.5 ? BLOOD[1] : f > 1 ? BLOOD[0] : t > 0.4 ? STEEL[1] : BLOOD[0]);
+      }
+    } },
   /** 納骨堂：積まれた髑髏の柱が崩れ、髑髏と腿の骨が転がり出る。 */
   charnel: { n: 10, fps: 15, turn: 1, reach: (r) => r * 1.2, up: 56, seeds: 2,
     ground(s, f, r, q) { s.plane(0, 0, 0, r, (x, y, X, Y) => { const d = Math.hypot(x, y) / (r * at4(f, [0.35, 0.55, 0.7])), v = noise(x * 0.11 + 30, y * 0.16 + 30, q); return d > 1 || v < 0.44 + d * 0.2 || !dith(X, Y, 1.1 - f * 0.08) ? 0 : v > 0.7 ? 0x9a8f70 : 0x5e543e; }); },
@@ -97,17 +200,32 @@ export const BOONS: Record<string, Strike> = {
     ground(s, _f, r, q) { s.plane(0, 0, 0, r, (x, y, X, Y) => { const d = Math.hypot(x, y) / r; return dith(X, Y, 1.3 - d * 1.3) && noise(x * 0.13 + 9, y * 0.13 + 9, q) > d * 0.6 ? 0x17110d : 0; }); },
     air(s, f, r, q) { const k = at4(f, [0.5, 1]), w = r * 0.62; for (let j = 0; j < 3; j++) for (const o of [-1, 1]) { const z = (2 + j * 5) * k, c = j % 2, a: P3 = c ? [o * w * 0.6, -w, z] : [-w, o * w * 0.6, z], b: P3 = c ? [o * w * 0.6, w, z] : [w, o * w * 0.6, z]; s.blade(a, b, () => 2.6, (t, v) => (f > 4 && rand(Math.floor(t * 9), j, 3) < 0.4 ? FIRE[3] + G : v < 0 ? WOOD[f > 4 ? 2 : 0] : WOOD[f > 4 ? 3 : 2]), INK); }
       flames(s, 11, w * 0.9, 40 * at4(f, [0.5, 0.9, 1, 1, 0.95, 0.8, 0.6, 0.45, 0.3]), f, q); if (f < 7) spray(s, 9, [0, 0, 18], 0, 3.14, 16, 26, (f + 0.5) / 7, [FIRE[0], FIRE[2], FIRE[3]], q, 1.6, 1); } },
-  /** 串刺し人：体から長い骨の棘が斜め上へ突き出る。骨の輪（刃の束が巡る）と違い、根元は体にあり、先へ細く尖る。 */
-  impale: { n: 8, fps: 17, turn: 1, reach: (r) => r + 22, up: 66,
-    air(s, f, r) { const N = 11, k = at4(f, [0.6, 1.08, 1, 1, 1, 1, 1, 1]), off = Math.max(0, f - 3) * 7, at = (i: number): [number, number] => [Math.cos((i / N) * 6.283 + 0.5 * rand(i, 6)), Math.sin((i / N) * 6.283 + 0.5 * rand(i, 6))];
-      for (const i of deep(s, N, at)) { const [c, n] = at(i), l = (r * 0.62 + r * 0.6 * rand(i, 2)) * k, low = s.at([c * 30, n * 30, 0])[1] > 4, a: P3 = [c * (9 + off), n * (9 + off), low ? 8 : 15], b: P3 = [c * (l + off), n * (l + off), (low ? 11 : 27) + 9 * rand(i, 3)]; if (f > 5 && rand(i, f) < (f - 5) * 0.35) continue;
-        s.blade(a, b, (t) => 3.1 * (1 - t) ** 0.7 + 0.3, (t, v) => (t < 0.07 + 0.08 * rand(i, 8) ? BLOOD[2] : v < -0.2 ? BONE[0] : v < 0.4 ? BONE[1] : BONE[2]), 0x18130c); } if (f < 5) spray(s, 12, [0, 0, 14], 0, 3.14, r * 0.7, 12, (f + 0.6) / 6, BLOOD, 3, 2); } },
-  /** 薬売り：栓の飛んだ瓶が転げ、赤い薬の泡が足元から溢れて押し寄せる。 */
-  tonic: { n: 10, fps: 13, turn: 1, reach: (r) => r + 14, up: 48, seeds: 2,
-    ground(s, f, r, q) { const R = r * at4(f, [0.3, 0.55, 0.75, 0.9, 1]); s.plane(0, 0, 0, R, (x, y, X, Y) => { const a = Math.atan2(y, x), d = Math.hypot(x, y) / (R * (0.75 + 0.35 * noise(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9, q))); return d > 1 || !dith(X, Y, (d > 0.8 ? 0.9 : 0.5) - Math.max(0, f - 5) * 0.16) ? 0 : d > 0.8 ? 0x9a4a50 : 0x4a2228; }); },
-    air(s, f, r, q) { const R = r * at4(f, [0.3, 0.55, 0.75, 0.9, 1]), M = 26, at = (i: number): [number, number] => { const a = i * 2.4 + q, d = R * (0.5 + 0.5 * Math.sqrt((i + 0.5) / M)); return [Math.cos(a) * d, Math.sin(a) * d]; };
-      for (const i of deep(s, M, at)) { const [x, y] = at(i); if (Math.hypot(x, y) < 17 || rand(i, 9) < (f - 5) * 0.24) continue; const [X, Y] = s.at([x, y, 3 + ((f * 2 + i * 3) % 9)]), k = Math.round(2 + 4 * rand(i, q, 2)), C = [[0xf0b8a8, 0xb05458, 0x6a2a34], [0xf0d0a0, 0xb8804c, 0x6e4426], [0xd8b4d0, 0x8c5a8c, 0x4c2e50]][i % 3]; for (let v = -k - 1; v <= k + 1; v++) for (let u = -k - 1; u <= k + 1; u++) { const e = Math.hypot(u, v); if (e > k + 0.4) continue; if (e > k - 0.7) s.dot(Math.round(X) + u, Math.round(Y) + v, u + v < 0 ? C[0] : C[1]); else if (u < 0 && v < 0 && e > k - 2.2 && k > 2) s.dot(Math.round(X) + u, Math.round(Y) + v, 0xfff4e4); else if (dith(X + u + 64 | 0, Y + v + 64 | 0, 0.4)) s.dot(Math.round(X) + u, Math.round(Y) + v, C[2]); } }
-      const t = Math.min(1, (f + 0.5) / 8), bt = (i: number): [number, number] => { const a = i * 1.257 + 0.5, d = r * 0.8 * (0.2 + 0.8 * t); return [Math.cos(a) * d, Math.sin(a) * d]; }; if (f < 9) for (const i of deep(s, 5, bt)) { const [x, y] = bt(i); s.model(flaskModel(i), [x, y, bounce(t, 16)], i + f, 0, f > 7 ? 0.5 : 1); if (f < 5) s.put([x * 1.25, y * 1.25, 14 + 24 * t], 0xc09a64, 0, 3, 3); } } },
+  // 棘本体は飛び道具に描く。発射点には根元で折れた骨片と血だけ残す。
+  impale: { n: 6, fps: 20, turn: 1, reach: r => r+13, up: 32,
+    air(s, f, r) {
+      spray(s, 9, [0, 0, 11], 0, Math.PI, r*0.91, 9, (f+0.6)/6, BLOOD, 3, 1.7);
+      for (let i=0; i<7; i++) {
+        const a=i*2.86, c=Math.cos(a), n=Math.sin(a), d=10+r*0.14*f;
+        if (f>3 && i%2) continue;
+        const z=Math.max(1,16+rand(i,8)*3-f*f);
+        s.line([c*d,n*d,z], [c*(d+2),n*(d+2),z+3], BONE[f>3 ? 0 : 1], 1.5);
+      }
+    } },
+  // 半分残った一瓶を放す。赤い飛沫を先に走らせ、その後ろに煙が広がる。
+  tonic: { n: 9, fps: 16, turn: 1, reach: r => r+16, up: 40, seeds: 2,
+    air(s, f, r, q) {
+      const t=(f+0.4)/9, R=r*(1-(1-t)**3);
+      for (let i=0; i<19; i++) {
+        const a=i*2.4+q, u=Math.cos(a), v=Math.sin(a), d=R*(0.82+rand(i,q)*0.16);
+        if (d<14 || rand(i,2)<(t-0.66)*3) continue;
+        const z=3+bounce(t,5+8*rand(i,7));
+        s.line([u*(d-6),v*(d-6),z-1],[u*d,v*d,z],0x713845,2);
+        s.put([u*d,v*d,z], i%2 ? 0xeeb790 : 0xd09078,1,2,1);
+      }
+      const x=(q?1:-1)*r*0.51*(0.25+t), z=bounce(t,16);
+      s.model(flaskModel(0), [x,6,z], 0.68*f, t*1.3, f>7?0.6:1);
+      if(f<6) s.put([x*1.58,3,z+10],0xc09a64,0.9,3,3);
+    } },
   /** 鐘楼：頭上の奥に鐘楼の屋根と揺れる鐘が立ち、棲みついた烏の群れが四方へ飛び立つ。 */
   belfry: { n: 9, fps: 13, turn: 1, reach: () => 30, up: 118, ahead: -16,
     air(s, f) { const k = at4(f, [0.5, 1, 1, 1, 1, 0.85, 0.6, 0.35, 0.18]); s.model(bellModel(20, false, at4(f, [0.1, 0.5, 0.7, 0.4, -0.1, -0.5, -0.3, 0]), false), [0, 0, 55], 0, 0, k); s.model(belfryModel(), [0, 0, 50], 0.4, 0, k); } },
@@ -140,12 +258,15 @@ export const BOONS: Record<string, Strike> = {
   /** 夜回り：鉤の付いた竿に吊った角灯を、肩越しに掲げる。 */
   lantern: { n: 14, fps: 12, turn: 1, reach: () => 34, up: 84, light: [[255, 210, 130], 0.3],
     air(s, f) { const z = at4(f, [0.5, 0.85, 1]) * 62, k = at4(f, [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.6, 0.35, 0.15]), sw = Math.sin(f * 0.9) * 2.4 * (1 - f / 16); s.blade([13, 3, 0], [17, 3, z], () => 1.4, (_t, v, X, Y) => (!dith(X + 64, Y + 64, k) ? 0 : v < 0 ? WOOD[0] : WOOD[2]), INK); s.stroke([{ p: [17, 3, z], w: 2.6 }, { p: [21, 3, z + 5], w: 2.4 }, { p: [26, 3, z + 2], w: 2.2 }, { p: [26, 3, z - 2], w: 2 }], (_t, e) => (e > 0.7 ? INK : 0x7a7c84)); s.model(watchLampModel(), [26 + sw, 3, z - 20], 0.5, 0, k); } },
-  /** 殿：足元の四方に、鉄の角灯が据わる。 */
-  lamps: { n: 7, fps: 11, turn: 1, reach: (r) => r + 12, up: 34, light: [[255, 210, 130], 0.12],
-    ground(s, f, r) { for (let i = 0; i < 5; i++) { const a = i * 1.2566 + 0.94, X = Math.cos(a) * r, Y = Math.sin(a) * r; s.plane(0, 0, 0, r + 11, (x, y, U, V) => { const d = Math.hypot(x - X, y - Y) / 11; return d < 1 && dith(U, V, (1 - d) * (0.6 - f * 0.05)) ? 0xb08a4c : 0; }); } },
-    air(s, f, r) { const at = (i: number): [number, number] => [Math.cos(i * 1.2566 + 0.94) * r, Math.sin(i * 1.2566 + 0.94) * r]; for (const i of deep(s, 5, at)) { const [x, y] = at(i); s.model(watchLampModel(true), [x, y, 0], 0.4 + i, 0, at4(f, [1, 1, 1, 1, 1, 0.8, 0.45])); } } },
+  // 敵が四体に達した瞬間だけ火花を寄せる。灯そのものは囲まれている間、足元に一つ。
+  lamps: { n: 5, fps: 14, turn: 1, reach: r => r+4, up: 14, light: [[255,210,130],0.08],
+    ground(s, f, r) {
+      for (let i=0; i<4; i++) {
+        const a=i*1.57+0.64, d=r-f*2.7, u=Math.cos(a), v=Math.sin(a);
+        s.line([u*d,v*d,0],[u*(d+4),v*(d+4),0],f<3 ? 0xd0a666 : 0x765334,1.5);
+      }
+    } },
   /** 硝子職人：色硝子の欠片が寄り集まって、体のまわりに浮く。 */
   panes: { n: 8, fps: 15, turn: 1, reach: () => 48, up: 60, front: 9, light: [[200, 220, 255], 0.12], air(s, f) { glass(s, 1, at4(f, [0.2, 0.5, 0.78, 0.94, 1]), f); if (f < 4) for (let i = 0; i < 8; i++) shard(s, [Math.cos(i * 0.8) * (40 - f * 8), Math.sin(i * 0.8) * (40 - f * 8), 10 + 5 * (i % 3)], i, 4, 2); } },
   panesBack: { n: 8, fps: 15, turn: 1, reach: () => 48, up: 60, front: -9, air(s, f) { glass(s, -1, at4(f, [0.2, 0.5, 0.78, 0.94, 1]), f); } },
 };
-

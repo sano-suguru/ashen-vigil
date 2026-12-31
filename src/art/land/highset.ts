@@ -31,12 +31,18 @@ function oresled(): VoxelModel {
 }
 
 /** 竪坑の巻き上げ機：四つ脚の上の太い胴に縄を巻く。縄は張ったまま、暗い穴へ下りている。 */
-function winch(): VoxelModel {
+function winch(braked = false): VoxelModel {
   const m = new VoxelModel(44, 36, 38), cx = 20, cy = 17;
   for (let y = 3; y < 32; y++) for (let x = 5; x < 36; x++) { const e = Math.max(Math.abs(x - cx), Math.abs(y - cy)); if (e < 8) m.put(x, y, 0, 0x060607); else if (e < 11) { const h = 3 + (hh(x >> 2, y >> 2, 0) < 0.4 ? 1 : 0); for (let z = 0; z <= h; z++) m.put(x, y, z, z === h ? greyX(x, y, z) : dry(SLATE, 1)(x, y, z)); } }
   for (const k of [-1, 1]) for (const s of [-1, 1]) m.beam([cx + k * 14, cy + s * 11, 0], [cx + k * 11, cy + s * 1.5, 30], 1.2, dark); for (const k of [-1, 1]) { m.beam([cx + k * 12.6, cy - 6, 13], [cx + k * 12.6, cy + 6, 13], 0.8, dark); m.beam([cx + k * 11, cy - 3, 30], [cx + k * 11, cy + 3, 30], 1, dark); }
   m.beam([cx - 15, cy, 26], [cx + 17, cy, 26], 1, iron); m.beam([cx - 8, cy, 26], [cx + 8, cy, 26], 3.4, (x, y, z) => (Math.abs(x - cx) < 5 ? shade(ROPE[x & 1], 0.95) : grain(GREY, 'x')(x, y, z))); disc(m, [cx + 10, cy, 26], 6, [1, 0, 0], (_u, _v, d) => (d > 0.8 ? IRON[0] : d < 0.25 || (d > 0.4 && d < 0.5) ? RUST[0] : 0));
   for (const s of [-1, 1]) { m.beam([cx - 15, cy, 26], [cx - 15, cy + s * 6, 26 + s * 3], 0.6, iron); m.beam([cx - 15, cy + s * 6, 26 + s * 3], [cx - 18, cy + s * 6, 26 + s * 3], 0.6, grey); }
+  if (braked) {
+    m.beam([24, 13, 21], [38, 27, 31], 1.86, grain(WOOD, 'x'));
+    m.beam([36, 25, 30], [38, 27, 31], 2.14, col(RED));
+    m.ell(39, 28, 32, 1.8, 1.7, 1.6, col(BRONZE));
+    rope(m, [36, 27, 30], [35, 30, 18], 2);
+  }
   m.beam([cx + 1, cy + 3, 25], [cx + 1, cy + 3, 0], 0.5, (_x, _y, z) => ROPE[z & 1]); m.box(cx - 13, cy - 2, 32, cx + 13, cy + 2, 32, (x, y, z) => (hh(x >> 2, y, 0) < 0.25 ? 0 : greyX(x, y, z))); m.box(37, 24, 0, 42, 29, 5, (x, y, z) => (x === 37 || x === 42 || y === 24 || y === 29 || z === 0 ? (z === 5 || z === 1 ? IRON[1] : grey(x, y, z)) : 0)); drift(m, 9, 31, 8, 4, 2, 6); return m;
 }
 
@@ -199,8 +205,274 @@ function slabpillar(): VoxelModel {
   for (let i = 0; i < 5; i++) for (let z = 13; z < 16; z++) { const x = 8 + i * 2 - (i > 3 ? 1 : 0); for (let y = 20; y > 9; y--) if (m.get(x, y, z)) { m.put(x, y, z, 0xb0b4ba); break; } } for (const [x, y] of [[8, 18], [16, 18], [4, 10]] as const) m.box(x, y, 36, x + 2, y + 1, 37, 0x7a6448); for (let i = 0; i < 6; i++) rock(m, 3 + hh(i, 1, 0) * 19, 20 + hh(i, 2, 0) * 2, 0.7, 1.6, 1.4, 1.2, SLATE, i); cover(m, ASHY, 0.12, 4); return m;
 }
 
+// 崩すのは、道脇の備蓄の丸太ではなく、楔が外れかけた土留め。
+function shoring(gone: boolean): VoxelModel {
+  const m = new VoxelModel(41, 30, 39), sap = grain([0xc69c65, 0x9a734c, 0xb18854], 'z');
+  floor(m, 19, 15, 17, 11, ash, 224, 0.33);
+  for (const x of [6, 32]) {
+    m.box(x - 3, 6, 0, x + 3, 21, 1, dark);
+    m.box(x - 2, 8, 1, x + 2, 13, gone ? 8 : 28, grey);
+    m.box(x - 3, 7, 3, x + 3, 14, 4, iron);
+    for (let k = -1; k <= 1; k++) {
+      const z = gone ? 6 : 17;
+      m.beam([x + k, 13, z], [x + k + 1, 14, z + hh(k, x, 1) * 7], 0.8, sap);
+    }
+  }
+  if (gone) {
+    m.beam([4, 14, 8], [35, 23, 3], 2.2, greyX);
+    m.beam([9, 23, 4], [24, 5, 5], 1.9, dark);
+    for (let i = 0; i < 24; i++) {
+      const x = 4 + hh(i, 31, 0) * 32, y = 3 + hh(i, 18, 2) * 20;
+      m.cyl(x, y, 1, 2 + Math.floor(hh(i, 5, 8) * 3), 1.6 + hh(i, 2, 2) * 2, slate);
+    }
+    rope(m, [6, 14, 5], [31, 24, 2], 1.3);
+    return m;
+  }
+  m.beam([5, 11, 26], [19, 11, 12], 1.6, dark);
+  m.beam([31, 11, 26], [23, 11, 19], 1.8, grey);
+  m.box(0, 8, 26, 39, 14, 29, greyX);
+  m.beam([17, 11, 1], [19, 11, 12], 2.1, grey);
+  m.beam([21, 11, 14], [19, 11, 26], 2.1, grey);
+  m.beam([17, 13, 9], [19, 13, 14], 1, sap);
+  m.beam([20, 13, 12], [22, 13, 16], 1.1, sap);
+  for (const z of [9, 10, 16, 17]) m.box(16, 8, z, 22, 14, z, col(ROPE));
+  m.beam([19, 14, 11], [25, 25, 3], 0.94, col(ROPE));
+  m.box(21, 24, 2, 30, 26, 3, col(RED));
+  for (let i = 0; i < 9; i++) {
+    const x = 3 + 4 * i;
+    m.box(x - 2, 2, 30, x + 1, 20, 31, dark);
+    m.cyl(x, 10, 32, 32 + Math.floor(hh(i, 23, 8) * 4), 3.8, slate);
+  }
+  return m;
+}
+
+// 他の鋳型は口が割れている。これだけは梁に吊られ、舌があれば打てる。
+function testBell(): VoxelModel {
+  const m = new VoxelModel(44, 25, 46);
+  const bronze = (x: number, y: number, z: number) => jit(pick(vn(x, y, z, 5, 7) > 0.68 ? VERDI : BRONZE, x, y, z), x, y, z, 0.06);
+  floor(m, 21, 11, 19, 10, burnt, 19, 0.5);
+  for (const x of [4, 38]) {
+    m.box(x - 2, 1, 0, x + 2, 22, 2, grey);
+    m.box(x - 2, 9, 0, x + 2, 13, 39, grey);
+    m.beam([x, 21, 3], [x, 13, 19], 1.4, dark);
+    for (const z of [5, 25, 34]) m.box(x - 3, 8, z, x + 3, 14, z + 1, iron);
+    m.box(x - 1, 15, 37, x + 1, 15, 39, bronze);
+  }
+  m.box(0, 9, 36, 43, 13, 40, greyX);
+  m.box(13, 10, 33, 29, 13, 36, dark);
+  for (const x of [14, 27]) m.box(x, 8, 33, x + 1, 14, 40, iron);
+  m.box(18, 9, 31, 24, 13, 34, bronze);
+  for (let z = 12; z <= 31; z++) {
+    const r = z <= 17 ? 11 - 0.73 * (z - 12) : z < 28 ? 7.35 - 0.17 * (z - 17) : 5.48 - (z - 28) ** 2 * 0.31;
+    const rib = [12, 14, 24, 27].includes(z);
+    m.cyl(21, 11, z, z, r + (rib ? 0.56 : 0), (x, y, h) => {
+      if (z < 28 && Math.hypot(x - 21, y - 11) < r - 1.58) return 0;
+      if (rib) return jit(z === 12 ? 0xd6a969 : 0xb0804b, x, y, h, 0.04);
+      const a = Math.atan2(y - 11, x - 21);
+      if (z > 18 && Math.abs(z - 21 - Math.sin(a * 9) * 1.4) < 0.5) return 0x392c24;
+      return bronze(x, y, h);
+    });
+  }
+  for (const x of [5, 37]) {
+    rope(m, [x, 15, 34], [x + (x < 10 ? 4 : -4), 16, 21], 1.2);
+    m.box(x - 1, 16, 27, x + 1, 16, 33, col(RED));
+  }
+  return m;
+}
+
+function clapper(): VoxelModel {
+  const m = new VoxelModel(31, 20, 15);
+  floor(m, 15, 9, 14, 9, ash, 6, 0.35);
+  for (const x of [8, 20]) m.box(x - 1, 4, 0, x + 1, 16, 3, grey);
+  m.box(2, 9, 4, 29, 11, 6, iron);
+  for (const x of [3, 4, 14, 18, 24]) m.cyl(x, 10, 4, 7, 2.2, col(BRONZE));
+  for (let z = 2; z <= 10; z++) m.cyl(24, 10, z, z, Math.sqrt(20 - (z - 6) ** 2), col([0x90653b, 0xc68b4b, 0xb58755]));
+  m.box(3, 9, 5, 6, 11, 6, dark);
+  m.beam([18, 9, 7], [19, 16, 1], 0.86, col(RED));
+  return m;
+}
+
+// 熾火は一度だけ。片方に手を出した後も、選ばれなかった物がその場に残る。
+function kitchen(work: 'bake' | 'ledger', used: boolean): VoxelModel {
+  const m = new VoxelModel(38, 25, 24), flax = col([0xb3a380, 0xc7b38f, 0xb5a588]);
+  floor(m, 17, 12, 15, 10, ash, 61, 0.37);
+  for (const x of [6, 28]) {
+    m.box(x - 1, 4, 0, x + 1, 6, 10, dark);
+    m.box(x - 1, 17, 0, x + 1, 19, 10, grey);
+    m.box(x - 1, 3, 7, x + 1, 20, 8, dark);
+  }
+  for (let i = 0; i < 3; i++) m.box(2 + i % 2, 3 + i * 6, 10, 32, 8 + i * 6, 11, i === 2 ? greyX : grain(WOOD, 'x', i));
+  if (work === 'bake') {
+    m.box(8, 7, 12, 21, 16, 12, greyX);
+    m.beam([21, 11, 12], [36, 16, 13], 0.9, greyX);
+    m.cyl(10, 8, 12, 12, 4.5, flax);
+    for (let j = 0; j < 62; j++) {
+      const x = 5 + Math.floor(hh(j, 7, 2) * 17), y = 4 + Math.floor(hh(j, 2, 8) * 16);
+      m.put(x, y, 12, 0xd4c59c);
+    }
+    if (!used) {
+      for (const x of [11, 18]) {
+        m.cyl(x, 13, 13, 14, 3.6, flax);
+        m.cyl(x, 13, 15, 16, 2.9, col([0xe3cea8, 0xd9c59b]));
+        for (let i = 0; i < 4; i++) m.put(x - 1 + i, 11 + i, 16, 0xa28c68);
+      }
+      m.cyl(26, 7, 12, 16, 2.36, col([0x6a2620, 0xad4331]));
+      m.cyl(26, 7, 17, 19, 1.16, iron); m.put(26, 7, 20, 0xb99062);
+    } else {
+      m.beam([23, 6, 12], [27, 8, 12], 1.7, col([0x6f3727, 0x892d22]));
+      m.put(28, 8, 12, 0x7d8278);
+      m.box(12, 18, 12, 18, 18, 12, burnt);
+    }
+  } else {
+    const paper = col([0xd1bb91, 0xc5ad81, 0xb69c70]);
+    for (const x of [24, 26, 28]) m.box(x, 4, 12, x + 1, 12, 13, x === 26 ? paper : burnt);
+    m.cyl(6, 7, 12, 15, 1.7, iron);
+    m.beam([6, 7, 15], [9, 4, 22], 0.85, flax);
+    if (used) {
+      for (let j = 0; j < 45; j++) {
+        const x = 10 + Math.floor(hh(j, 2, 2) * 16), y = 9 + Math.floor(hh(j, 3, 6) * 10);
+        m.put(x, y, 12, j % 7 === 0 ? 0xc55326 : 0x352926);
+      }
+      m.box(16, 15, 12, 19, 18, 12, paper);
+    } else {
+      m.box(9, 5, 12, 24, 18, 13, col(RED));
+      for (const x of [10, 17]) {
+        m.box(x, 6, 14, x + 5, 17, 15, paper);
+        for (let i = 0; i < 5; i++) m.box(x + 1, 7 + 2 * i, 15, x + 4 - i % 2, 7 + 2 * i, 15, i === 0 ? col(RED) : burnt);
+      }
+      m.box(16, 6, 15, 16, 18, 15, 0x53321e);
+      m.box(21, 17, 15, 22, 20, 15, col(RED));
+      m.box(21, 21, 7, 22, 21, 14, col(RED));
+    }
+  }
+  return m;
+}
+
+// 石工の寝床と同じ幅の浅い墓。外した蓋と、誰のためとも知れない銘板。
+function bedStone(state: 'ready' | 'open' | 'shut'): VoxelModel {
+  const m = new VoxelModel(38, 37, 22), cut = col([0x939089, 0x8c8782, 0x88847b]), blood = col([0x693126, 0x7c362a, 0x50201b]);
+  floor(m, 18, 18, 15, 15, burnt, 127, 0.38);
+  m.box(9, 5, 0, 25, 31, 2, slate);
+  m.box(10, 6, 2, 24, 30, 3, cut);
+  m.box(11, 7, 3, 23, 29, 3, 0x282021);
+  m.box(12, 8, 3, 22, 28, 3, 0x100d0e);
+  if (state === 'open') {
+    for (const x of [10, 24]) {
+      m.box(x, 14, 3, x, 26, 3, blood);
+      m.box(x, 19, 3, x + (x === 10 ? 2 : -2), 19, 3, blood);
+    }
+    for (let x = 0; x < 11; x++) m.box(25 + x, 7, 1 + (x >> 2), 25 + x, 29, 2 + (x >> 2), slate);
+    m.beam([25, 7, 2], [31, 8, 4], 0.5, iron);
+  } else {
+    m.box(10, 6, 4, 24, 29, 5, slate);
+    m.box(11, 7, 6, 23, 28, 6, cut);
+    m.box(15, 27, 6, 19, 27, 6, iron);
+    if (state === 'ready') {
+      m.beam([14, 13, 7], [20, 19, 7], 1.1, greyX);
+      m.beam([12, 16, 8], [17, 11, 8], 1.15, iron);
+      m.beam([12, 19, 7], [18, 23, 7], 0.73, iron);
+    } else {
+      m.box(16, 7, 6, 17, 24, 6, blood); m.box(10, 13, 6, 24, 14, 6, blood);
+      for (let i = 0; i < 16; i++) {
+        const k = 4 + i;
+        m.put(18 + Math.round(hh(k, 4, 0) * 4), 10 + i, 6, 0x352926);
+      }
+    }
+  }
+  for (let z = 4; z < 20; z++) {
+    const w = z < 16 ? 6 : Math.round(Math.sqrt(36 - (z - 15) ** 2));
+    m.box(17 - w, 4, z, 17 + w, 6, z, cut);
+  }
+  m.box(12, 7, 7, 22, 7, 15, 0x373334);
+  m.box(13, 8, 8, 21, 8, 14, col(BRONZE));
+  if (state !== 'ready') {
+    for (let x = 14; x <= 20; x++) m.box(x, 9, 10, x, 9, 11 + x % 3, 0x291b17);
+    m.box(13, 8, 7, 14, 8, 9, blood);
+  }
+  return m;
+}
+
+/** 架台の大甕。残った破片だけで冷めた後も、どの場所で壊したかが分かる。 */
+function lyeJar(broken: boolean) {
+  const m = new VoxelModel(30, 30, 25);
+  const glaze = col([0x738b7c, 0x758676, 0x809087, 0x62786f]), crust = col([0xc7c0ac, 0xd8d4c2, 0xb2b5a6]);
+  floor(m, 14, 15, 12, 11, ash, 35, 0.49);
+  for (const y of [6, 18]) m.box(4, y, 0, 24, y + 2, 2, dark);
+  for (let z = 3; z < (broken ? 12 : 21); z++) {
+    const r = z >= 18 ? (z === 20 ? 6.3 : 5.4) : 5.1 + 3 * Math.sin((z - 3) / 15 * Math.PI);
+    m.cyl(14, 13, z, z, r, (x, y, h) => {
+      if (broken && z > 5 + Math.floor(hh(x >> 1, y >> 1, 1) * (y < 10 ? 7 : 2))) return 0;
+      if (Math.hypot(x - 14, y - 13) < r - 1.4 && z > 4) return !broken && z === 18 ? 0x657665 : 0;
+      if (z === 20 || z === 8 || y >= 13 && hh(x, 1, 4) > 0.7 && z > 11) return crust(x, y, h);
+      return z === 14 || z === 9 ? 0x423e37 : glaze(x, y, h);
+    });
+  }
+  if (!broken) {
+    m.box(11, 7, 19, 13, 17, 21, grey);
+    m.beam([12, 17, 21], [24, 24, 21], 0.8, greyX);
+  } else for (let j = 0; j < 12; j++) {
+    const x = Math.round(15 + 11 * Math.cos(j * 2)), y = Math.round(16 + 9 * Math.sin(j * 2));
+    m.cyl(x, y, 1, 1 + j % 3, 1.7, j % 2 ? glaze : crust);
+  }
+  return m;
+}
+
+// 坑口を横に塞ぐ荷車。片側の持ち手を下ろし、轍に石を噛ませている。坑夫が荷台の外へ手を出さず道具を渡す。
+function toolcart(): VoxelModel {
+  const m = new VoxelModel(47, 24, 28);
+  const side = grain(WOOD, 'x'), plank = grain(DARK, 'y'), brass = col(BRONZE);
+  for (const y of [3, 20]) {
+    m.beam([4, y, 10], [45, y, 2], 1.01, side);
+    m.beam([39, y, 3.7], [45, y, 2], 1.25, dark);
+    m.box(42, y - 1, 0, 45, y + 1, 1, slate);
+  }
+  m.box(4, 5, 8, 32, 18, 9, plank);
+  for (let x = 4; x <= 31; x += 3) m.box(x, 5, 10, x + 1, 18, 10, grey);
+  for (const x of [4, 31]) {
+    m.box(x, 4, 6, x + 1, 19, 13, plank);
+    m.box(x, 5, 12, x + 1, 19, 13, iron);
+    m.box(x, 5, 11, x + 1, 6, 21, grey);
+  }
+  m.beam([14, 1, 7], [14, 22, 7], 1.24, dark);
+  for (const y of [3, 21]) {
+    wheel(m, [14, y, 7], 7.46, [0, 1, 0], { thick: 1.08, spin: -0.23, c: WOOD });
+    m.ell(14, y, 7, 1.9, 1.87, 1.9, iron);
+  }
+  for (const x of [8, 20]) m.ell(x, 21, 1.15, 2.8, 2.41, 1.87, slate);
+  // 兜の鼻当て、坑夫の革手甲、柄を差し替えた鎚。
+  m.ell(10, 13, 13, 3.19, 3.1, 3.21, iron);
+  m.box(7, 12, 12, 13, 16, 12, burnt);
+  m.box(10, 15, 11, 10, 16, 14, brass);
+  for (const x of [22, 26]) {
+    m.box(x, 10, 11, x + 2, 15, 13, dark);
+    m.box(x, 11, 13, x + 2, 13, 14, iron);
+    m.box(x, 10, 14, x + 2, 10, 14, brass);
+    for (let k = 0; k < 3; k++) m.put(x + k, 16, 12, 0x695245);
+  }
+  m.beam([6, 7, 24], [29, 7, 14], 0.92, side);
+  m.beam([4, 7, 18], [8, 7, 26], 1.83, iron);
+  m.box(15, 5, 11, 17, 7, 25, grey);
+  m.beam([14, 5, 24], [33, 6, 23], 0.94, burnt);
+  // 通路に張られた布と、掛けられた大剣。刃に入った黒い筋は露出させる。
+  for (let x = 18; x < 31; x++) {
+    const fold = Math.sin((x - 18) * 0.83);
+    m.box(x, 5 + fold, 15 + Math.floor(hh(x, 0, 0, 57) * 3), x, 6 + fold, 23, x % 6 < 2 ? ash : col(RED));
+  }
+  m.beam([19, 8, 19], [32, 8, 25], 1.17, iron);
+  m.beam([19, 8, 19], [14, 8, 17], 0.67, dark);
+  m.beam([18, 8, 21], [20, 8, 16], 0.66, brass);
+  m.beam([21, 9, 20], [30, 9, 24], 0.51, 0xa8a5a1);
+  return m;
+}
+
 const MAKE: Record<number, () => VoxelModel> = {
-  [H.cairn]: cairn, [H.oresled]: oresled, [H.winch]: winch, [H.bloomery]: bloomery, [H.bellmould]: bellmould, [H.windwall]: windwall, [H.ramskulls]: ramskulls, [H.pitprops]: pitprops, [H.chimney]: chimney, [H.burntgate]: burntgate,
+  [H.toolcart]: toolcart,
+  [H.bread]: () => kitchen('bake', false), [H.eaten]: () => kitchen('bake', true),
+  [H.ration]: () => kitchen('ledger', false), [H.burnt]: () => kitchen('ledger', true),
+  [H.tomb]: () => bedStone('ready'), [H.waiting]: () => bedStone('open'), [H.epitaph]: () => bedStone('shut'),
+  [H.jar]: () => lyeJar(false), [H.broken]: () => lyeJar(true),
+  [H.shoring]: () => shoring(false), [H.fallen]: () => shoring(true), [H.testBell]: testBell, [H.clapper]: clapper,
+  [H.cairn]: cairn, [H.oresled]: oresled, [H.winch]: () => winch(), [H.braked]: () => winch(true), [H.bloomery]: bloomery, [H.bellmould]: bellmould, [H.windwall]: windwall, [H.ramskulls]: ramskulls, [H.pitprops]: pitprops, [H.chimney]: chimney, [H.burntgate]: burntgate,
   [H.pitframe]: pitframe, [H.oretub]: oretub, [H.quarryblock]: quarryblock, [H.statue]: statue, [H.bellows]: bellows, [H.ashcart]: ashcart, [H.urnsteps]: urnsteps, [H.windpoles]: windpoles, [H.armillary]: armillary, [H.giantbone]: giantbone,
   [H.lyejars]: lyejars, [H.slabpillar]: slabpillar, [H.ashroof]: ashroof, [H.greatoven]: greatoven, [H.minehouse]: () => minehouse(0), [H.minehouse2]: () => minehouse(1),
 };

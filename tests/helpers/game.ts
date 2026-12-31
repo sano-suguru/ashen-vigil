@@ -15,6 +15,14 @@ export function arena(o: Partial<GameOpts> = {}): Game {
   g.heroFlow.begin(z, 2048, 2048); g.heroFlow.step(z, 1e9); g.takeFx();
   return g;
 }
+/** 目的地だけに浅瀬を作る。 */
+export function poolAt(g: Game, p: { x: number; y: number }) {
+  for (let i = -16; i <= 16; i += 8) for (let j = -16; j <= 16; j += 8) {
+    const k = g.zone.cellOf(p.x + i, p.y + j);
+    g.zone.water.dry[k] = 0; g.zone.water.edge[k] = -12;
+  }
+}
+
 /** 敵を (dx, dy) に置く。still なら動かず、打っても倒れない。 */
 export function foe(g: Game, kind: string, dx: number, dy = 0, o: { level?: number; rank?: number; still?: boolean; hp?: number } = {}): Foe {
   const f = makeFoe(g, kind, g.hero.x + dx, g.hero.y + dy, o.level ?? 1, { rank: o.rank ?? 0, traits: [] });
@@ -24,5 +32,5 @@ export function foe(g: Game, kind: string, dx: number, dy = 0, o: { level?: numb
 }
 export const act = (o: Partial<Intent> = {}, g?: Game): Intent => ({ ...NO_INTENT, ax: (g?.hero.x ?? 2048) + 100, ay: g?.hero.y ?? 2048, ...o });
 export function run(g: Game, ticks: number, it: Partial<Intent> | ((i: number) => Partial<Intent>) = {}): void { for (let i = 0; i < ticks; i++) g.update(act(typeof it === 'function' ? it(i) : it, g)); }
-export function wear(g: Game, base: string, slot: SlotName = 'weapon', o: Partial<Item> = {}): Item { const it = { ...makeItem(g.rng, { level: 1, base, rank: 0, kind: slot === 'weapon' ? 'weapon' : slot.replace(/\d/, '') as never }), ...o }; g.gear[slot] = it; computeStats(g); return it; }
+export function wear(g: Game, base: string, slot: SlotName = 'weapon', o: Partial<Item> = {}): Item { const it = { ...makeItem(g.rng, { level: 1, base, rank: 0, source: 'starter', kind: slot === 'weapon' ? 'weapon' : slot.replace(/\d/, '') as never }), ...o }; g.gear[slot] = it; computeStats(g); return it; }
 export function learn(g: Game, id: string, slot = 0): void { g.flags[`learn:${id}`] = 1; setSkill(g, slot, id); g.refresh(); g.hero.spirit = g.stats.spirit; }

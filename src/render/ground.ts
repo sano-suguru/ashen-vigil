@@ -9,7 +9,8 @@ import {
   G_EARTH as G_EARTH__, G_PLANK as G_PLANK__, G_HEWN as G_HEWN__, G_MOSAIC as G_MOSAIC__, G_BRICK as G_BRICK__, G_DEEP as G_DEEP__,
   FIELD_AT as FIELD_AT__, fieldNoise as fieldNoise__,
 } from '../world/surface';
-import type { Zone } from '../world/zone';
+import { mosaicWear } from './mosaic';
+import type { GroundChange, Zone } from '../world/zone';
 import { WORLD_W, WORLD_H, CELL as CELL__, GRID_W as GRID_W__, GRID_H as GRID_H__ } from '../game/constants';
 import { hash2 as hash2__, valueNoise as valueNoise__, RowNoise, BandNoise } from '../core/rng';
 import { B_ASH as B_ASH__ } from '../world/terrain';
@@ -52,9 +53,10 @@ const FLOW_DECK = Math.ceil(10 / CELL__) * GRID_W__;
 /** n：雪の段が替わる間に焼いた、新しい段の地面のテクスチャ（替え終えるまでは c の前のテクスチャを描く。Ground.setSnow）。 */
 /** redo：雪の段が替わる間に地面が変わった（c も前の段の雪で焼き直してから、新しい段のテクスチャを焼く）。 */
 /** side：雪の段が替わる間に、照り返し・流れ・崖の影だけを替えた回数（メッシュは替えないので gen は変えない。Ground.viewStamp）。 */
-type Chunk = { c: ChunkImage; n?: ChunkImage; redo?: boolean; s: ChunkImage | null; f: ChunkImage | null; h: ChunkImage | null; hb: number[] | null; used: number; stale?: boolean; gen: number; side?: number };
+type Underwater = { area: GroundChange; img: Pixels };
+type Chunk = { bed?: Underwater; c: ChunkImage; n?: ChunkImage; redo?: boolean; s: ChunkImage | null; f: ChunkImage | null; h: ChunkImage | null; hb: number[] | null; used: number; stale?: boolean; gen: number; side?: number };
 /** 焼きかけのチャンク：焼く値と、次に焼く行。old は雪の段の替わり目の、前の段の雪で焼いている。 */
-type Bake = { key: number; cx: number; cy: number; k: ChunkBake; img: Pixels; py: number; old: boolean };
+type Bake = { surface?: Underwater; key: number; cx: number; cy: number; k: ChunkBake; img: Pixels; py: number; old: boolean };
 
 function pixels(width: number, height: number): Pixels {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
@@ -417,6 +419,7 @@ export class ChunkBake {
   readonly X0: number;
   readonly Y0: number;
   readonly scorches: Scorch[];
+  readonly mosaic: ReturnType<typeof mosaicWear>;
   readonly wedge: Zone['water']['edge'];
   readonly shoreTmp: Shore = newShore();
   /** 畑の跡のゆっくり変わる値の表は、チャンクの中で初めて畑の跡のドットを描く時に作る。 */
@@ -447,19 +450,20 @@ export class ChunkBake {
   readonly rowShade: Shade[] = [];
   readonly nDrift: RowNoise; readonly nDriftFine: RowNoise;
 
-  constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow) {
+  constructor(readonly world: Zone, readonly cx: number, readonly cy: number, readonly d: Uint8ClampedArray, snow: GroundSnow, bed?: Zone['drying']) {
     const seed = (this.seed = world.seed);
     // このチャンクにかかる物だけを見る。
     const X0 = (this.X0 = cx * CHUNK), Y0 = (this.Y0 = cy * CHUNK), X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣のチャンクにはみ出した所がチャンクの境で直線に切れる）。
+    this.mosaic = mosaicWear(world, hit);
     this.scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
-    this.wedge = world.water.edge;
+    this.wedge = bed?.edge ?? world.water.edge;
     this.lo = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0, balk: new RowNoise(seed + 143), bend: new RowNoise(seed + 153) };
     this.nCol = new BandNoise(seed + 5, 23, X0, CHUNK); this.nBig = new BandNoise(seed + 9, 140, X0, CHUNK); this.nSpot = new BandNoise(seed + 7, 6, X0, CHUNK);
     this.nHeap = new RowNoise(seed + 141); this.nPud = new RowNoise(seed + 31); this.nCrack = new RowNoise(seed + 51); this.nCrackUp = new RowNoise(seed + 51);
     this.micro = new MicroShape(seed, X0); this.ash = new AshDrift(seed, X0);
-    this.ground = world.ground; this.biome = world.terrain.biome;
+    this.ground = bed?.ground ?? world.ground; this.biome = world.terrain.biome;
     this.cliffs = cliffsNear(world.props, X0, Y0, X1, Y1);
     this.cliffMap = world.cliffs;
     this.snow = snow.step / SNOW_STEPS;
@@ -472,7 +476,7 @@ export class ChunkBake {
   row(py: number): void {
     const { world, seed, cx, cy, X0, Y0, d, scorches, wedge, shoreTmp, lo, ground, biome, jit, rowScorches } = this;
     const { nCol, nBig, nSpot, nHeap, nPud, nCrack, nCrackUp, micro, ash } = this;
-    let low = this.low, sheen = this.sheen, flow = this.flow;
+    let low = this.low;
     const y = cy * CHUNK + py;
     rowScorches.length = 0;
     for (const sc of scorches) if (!(Math.abs(y - sc.y) > sc.r * SCORCH_REACH_)) rowScorches.push(sc);
@@ -615,6 +619,11 @@ export class ChunkBake {
           // 二つごとの小さな石片に割る。
           const k = (x & 1) && (y & 1) ? 0.8 : 0.93 + hash2(x >> 1, y >> 1, seed + 353) * 0.16; r *= k; gg *= k; b *= k;
         }
+        if (this.mosaic) {
+          rgb[0] = r; rgb[1] = gg; rgb[2] = b;
+          this.mosaic(x, y, h, rgb);
+          r = rgb[0]; gg = rgb[1]; b = rgb[2];
+        }
       }
       // 煉瓦：矢羽根に敷いた赤い煉瓦。目地は白く塩を吹く。
       if (g === G_BRICK) {
@@ -633,21 +642,7 @@ export class ChunkBake {
         if (inWater) {
           waterColor(sh, g === G_FORD, x, y, h, seed);
           r = OUT[0]; gg = OUT[1]; b = OUT[2];
-          // 橋の下は橋の影なので照り返さない。
-          if (g !== G_BRIDGE && !((px | py) & 1)) {
-            const k = moonSheen(sh, x, y, seed);
-            if (k > 0.02) {
-              sheen ??= pixels(CHUNK / 2, CHUNK / 2);
-              const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
-              sheen.data[j] = SHEEN[0] * k; sheen.data[j + 1] = SHEEN[1] * k; sheen.data[j + 2] = SHEEN[2] * k; sheen.data[j + 3] = 255;
-            }
-          }
-          // 流れ：橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
-          if (!(px % FLOW_STEP) && !(py % FLOW_STEP) && g !== G_BRIDGE && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
-            flow ??= pixels(CHUNK / FLOW_STEP, CHUNK / FLOW_STEP);
-            const j = (px / FLOW_STEP + (py / FLOW_STEP) * (CHUNK / FLOW_STEP)) * 4;
-            flowTexel(sh, flow.data, j);
-          }
+          if (g !== G_BRIDGE) this.reflection(sh, x, y, px, py, wk, seed, ground);
         } else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
       }
       if (g === G_GRASS || g === G_FOREST || g === G_VILLAGE) {
@@ -745,7 +740,47 @@ export class ChunkBake {
       const i = (px + py * CHUNK) * 4;
       d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
     }
-    this.low = low; this.sheen = sheen; this.flow = flow;
+    this.low = low;
+  }
+
+  /** 橋の下は橋の影なので照り返さない。水槽も川と同じ光と流れの絵を使う。 */
+  private reflection(sh: Shore, x: number, y: number, px: number, py: number, wk: number, seed: number, ground: Uint8Array): void {
+    if (!((px | py) & 1)) {
+      const k = moonSheen(sh, x, y, seed);
+      if (k > 0.02) {
+        const sheen = this.sheen ??= pixels(CHUNK / 2, CHUNK / 2);
+        const j = ((px >> 1) + (py >> 1) * (CHUNK / 2)) * 4;
+        sheen.data[j] = SHEEN[0] * k; sheen.data[j + 1] = SHEEN[1] * k; sheen.data[j + 2] = SHEEN[2] * k; sheen.data[j + 3] = 255;
+      }
+    }
+    // 流れ：橋の下（持ち上げて描く床が水の上に重なる所も）は動かさない。
+    if (!(px % FLOW_STEP) && !(py % FLOW_STEP) && ground[wk - FLOW_DECK] !== G_BRIDGE && ground[wk + FLOW_DECK] !== G_BRIDGE) {
+      const flow = this.flow ??= pixels(CHUNK / FLOW_STEP, CHUNK / FLOW_STEP);
+      const j = (px / FLOW_STEP + (py / FLOW_STEP) * (CHUNK / FLOW_STEP)) * 4;
+      flowTexel(sh, flow.data, j);
+    }
+  }
+
+  /** 水槽は水の下の床まで一緒に描く。排水時に地面全部をもう一度描くと、遅い機種ほど水が残る。
+   * 直前の一行の境目の揺れを共有し、水面と岸だけを手前の絵に重ねる。 */
+  inundate(py: number, surface: Uint8ClampedArray): void {
+    const { world, seed, X0, Y0, d, jit, shoreTmp } = this;
+    const { ground, water } = world;
+    const y = Y0 + py, offset = py * CHUNK * 4, row = ((y / CELL) | 0) * GRID_W;
+    surface.set(d.subarray(offset, offset + CHUNK * 4), offset);
+    for (let px = 0; px < CHUNK; px++) {
+      const x = X0 + px, wk = ((x / CELL) | 0) + row;
+      const jo = px & ~1;
+      const k = (((x + jit[jo]) / CELL) | 0) + (((y + jit[jo + 1]) / CELL) | 0) * GRID_W;
+      const wet = ground[k] === G_FORD;
+      if (!wet && water.edge[wk] >= SHORE) continue;
+      const sh = shoreAt(world, x, y, shoreTmp), h = hash2(x, y, seed), i = offset + px * 4;
+      if (wet) {
+        waterColor(sh, true, x, y, h, seed);
+        this.reflection(sh, x, y, px, py, wk, seed, ground);
+      } else if (sh.e >= SHORE || !bankColor(sh, x, y, h, seed, d[i], d[i + 1], d[i + 2])) continue;
+      surface[i] = OUT[0]; surface[i + 1] = OUT[1]; surface[i + 2] = OUT[2];
+    }
   }
 }
 
@@ -1026,15 +1061,35 @@ export class Ground {
   }
 
   /** 焼き直す範囲を捨てる。 */
-  private takeDirty(): void {
+  private takeDirty(complete: boolean): void {
     const d = this.world.groundDirty;
     if (!d.length) return;
     this.netGen++;
+    let fade = 0;
     for (const r of d) {
       this.stale(r);
+      fade = Math.max(fade, r.fadeMs ?? 0);
       // メッシュは、崖の所に加えて、測り直す土台の所も作り直す（土台は高さだけなので、チャンクのテクスチャは崖の所だけ）。
       const f = this.lift.forget(r.x0, r.y0, r.x1, r.y1);
       this.gl?.forget(f.x0, f.y0, f.x1, f.y1);
+    }
+    // 水を抜くなど一面が変わる時は、雪解けと同様に見える床が全部揃うまで前の絵を保つ。
+    // 読み込み直後は前の絵がない。焦げ跡や建築などの小さな変更も従来通り順に反映する。
+    if (fade && !complete && this.chunks.size && !this.swap) {
+      this.swap = { from: this.snow.step, old: this.snow, fade: NaN, quick: true, ms: fade, wait: 0 };
+      this.readyAt = NaN;
+    }
+    if (fade) for (const e of this.chunks.values()) {
+      const bed = e.bed;
+      if (!bed) continue;
+      e.bed = undefined;
+      if (!this.swap || d.length !== 1 || d[0] !== bed.area) continue;
+      // 影は石床と共通。水面の光と流れだけを止め、古い絵から新しい絵に溶かす。
+      if (this.post) { e.s?.dispose(this.post.gl); e.f?.dispose(this.post.gl); }
+      e.s = e.f = null;
+      e.n = new ChunkImage(bed.img);
+      e.stale = false;
+      e.side = (e.side ?? 0) + 1;
     }
     d.length = 0;
   }
@@ -1083,8 +1138,11 @@ export class Ground {
 
   /** 焼きかけのチャンクを、end（performance.now の時刻）まで焼き進める（少なくとも一行）。焼き終えたら true。 */
   private bakeRows(job: Bake, end: number): boolean {
-    do job.k.row(job.py++);
-    while (job.py < CHUNK && (job.py & 7 || performance.now() < end));
+    do {
+      job.k.row(job.py);
+      if (job.surface) job.k.inundate(job.py, job.surface.img.data);
+      job.py++;
+    } while (job.py < CHUNK && (job.py & 7 || performance.now() < end));
     return job.py >= CHUNK;
   }
 
@@ -1092,7 +1150,8 @@ export class Ground {
   private finishBake(job: Bake): Chunk {
     if (this.job === job) this.job = null;
     const { c, s, f, h, hb } = this.paint(job);
-    const out = { c: new ChunkImage(c), s: s && new ChunkImage(s), f: f && new ChunkImage(f), h: h && new ChunkImage(h), hb };
+    const bed = job.surface && { area: job.surface.area, img: c };
+    const out = { bed, c: new ChunkImage(job.surface?.img ?? c), s: s && new ChunkImage(s), f: f && new ChunkImage(f), h: h && new ChunkImage(h), hb };
     let e = this.chunks.get(job.key);
     if (e) this.release(e, !job.old && !!this.swap);
     // 雪の段の替わり目に、初めて焼くチャンクと地面が変わったチャンクは、前の段の雪で焼いて前のテクスチャとし、まだ新しい段のテクスチャを待つ。
@@ -1133,7 +1192,7 @@ export class Ground {
     if (rw * rh > KEEP) this.hurry = false;
     // 輪の焼き直し待ちで焼く時間を延ばすのは、溶かし始める前だけ（溶かし始めた後まで、夜明けのたびに長く延ばさない）。
     else if (stale.length + (this.holding ? ring.length : 0) + missing >= rw + rh) this.hurry = true;
-    const end = performance.now() + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
+    const now = performance.now(), end = now + (this.hurry ? BAKE_HURRY_MS : BAKE_MS);
     for (;;) {
       // 次のチャンクは時間が残っているかを見る前に探す。最後のチャンクを焼き終えた所で時間が切れても、焼くべきチャンクがなくなったと分かり、延ばした時間を戻せる。
       let key = -1;
@@ -1192,7 +1251,7 @@ export class Ground {
 
   /** 起動の画面で、見える範囲のチャンクを前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }, complete = false): Generator<{ done: number; total: number }> {
-    this.takeDirty();
+    this.takeDirty(complete);
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
     const total = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
@@ -1235,8 +1294,11 @@ export class Ground {
 
   /** チャンクを焼き始める（行ごとに分けて焼く：一つの関数の中の大きなループのままだと、チャンクを焼く回数が少ないので最適化されきらず、行の終わりごとに最適化が外れる）。 */
   private startBake(world: Zone, cx: number, cy: number, old = false): Bake {
-    const img = pixels(CHUNK, CHUNK);
-    return { key: cx + cy * this.cols, cx, cy, k: new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow), img, py: 0, old };
+    const img = pixels(CHUNK, CHUNK), a = world.drying?.area;
+    const surface = a && cx * CHUNK <= a.x1 && (cx + 1) * CHUNK > a.x0 && cy * CHUNK <= a.y1 && (cy + 1) * CHUNK > a.y0
+      ? { area: a, img: pixels(CHUNK, CHUNK) } : undefined;
+    const k = new ChunkBake(world, cx, cy, img.data, old ? this.swap!.old : this.snow, surface ? world.drying : undefined);
+    return { key: cx + cy * this.cols, cx, cy, k, img, surface, py: 0, old };
   }
 
   private paint({ img, k, cx, cy }: Bake) {
@@ -1252,7 +1314,7 @@ export class Ground {
   draw(m: number[], view: { x0: number; y0: number; x1: number; y1: number }, now = performance.now(), complete = false): void {
     this.frame++;
     this.liftFresh = false;
-    this.takeDirty();
+    this.takeDirty(complete);
     const stale: number[] = [];
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));

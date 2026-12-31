@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { FOES } from '../../src/game/foes';
-import { hitFoe } from '../../src/game/combat';
+import { hitFoe, stagger } from '../../src/game/combat';
 import type { Foe } from '../../src/game/types';
 import { act } from '../helpers/game';
 
@@ -35,10 +35,76 @@ test('最初の番人は、数え石の方へ踏み込むと、閂が引っ掛�
   g.hero.x = s.x + Math.cos(a) * 30; g.hero.y = s.y + Math.sin(a) * 30; play(g, f, 'lunge', 3);
   expect(s.low).toBe(true); expect(f.state).toBe('stagger');
 });
+test('閂の両端の鎖は中央を空ける。間で待ち、横木を引く間に脇へ出れば無傷', () => {
+  const { g, f } = meet('cathedral', 'firstkeeper'), h = g.hero;
+  g.tells = [];
+  for (const [flank, step, cut, struck] of [[0, 0, false, true], [0, 35, false, false], [-23, -35, true, false], [23, 35, true, false]] as const) {
+    const action = FOES[f.kind].moves.find(m => m.id === 'yoke')!.run(g, f);
+    h.hp = g.stats.hp; h.ghost = h.ward = h.stop = 0; h.x = f.x + 49; h.y = f.y;
+    h.heading = h.aim = Math.PI; h.vx = h.vy = 0;
+    g.tells = []; g.takeFx(); f.vx = f.vy = 0;
+    action.next();
+    expect(g.tells.map(t => [t.omen, t.y - f.y, t.dir])).toEqual([['chain', -23, 0], ['chain', 23, 0]]);
+    h.y = f.y + flank; action.next();
+    expect(h.hp < g.stats.hp).toBe(cut);
+    expect(g.takeFx().filter(e => e.k === 'chain')).toHaveLength(2);
+    h.y = f.y + step;
+    action.next();
+    expect(g.tells[2]).toMatchObject({ x: f.x, y: f.y, dir: 0, shape: 'line', w: 18 });
+    const hp = h.hp;
+    action.next();
+    expect(h.hp < hp).toBe(struck);
+    const events = g.takeFx();
+    expect(events.filter(e => e.k === 'gatebar')).toHaveLength(1);
+    if (struck) { expect(events.some(e => e.k === 'shield')).toBe(true); expect(h.vx).toBeGreaterThan(0); }
+  }
+});
+
+test('鎖を打った番人を崩したら、横木の予兆も当たりも残らない', () => {
+  const { g, f } = meet('cathedral', 'firstkeeper');
+  stand(g, f.x + 45, f.y);
+  f.script = FOES[f.kind].moves.find(m => m.id === 'yoke')!.run(g, f); f.state = 'act'; f.wait = 0;
+  for (let i = 0; i < 85 && f.pose !== 'bash'; i++) g.update(act({}, g));
+  expect(f.pose).toBe('bash'); expect(g.tells.some(t => t.foe === f.id)).toBe(true);
+  stagger(g, f, 2.5);
+  expect(g.tells.some(t => t.foe === f.id)).toBe(false);
+  for (let i = 0; i < 74; i++) g.update(act({}, g));
+  expect(g.takeFx().some(e => e.k === 'gatebar')).toBe(false);
+});
+
 test('名を消された番人が石を彫る間に打つと、石が割れて下敷きになる。放っておくと癒える', () => {
   for (const hit of [true, false]) {
     const { g, f } = meet('cryptdeep', 'nameless'); f.hp = f.max * 0.6; const n = g.zone.posts.length, hp = f.hp; stand(g, f.x + 60, f.y); let t = 0;
     play(g, f, 'carve', 8, () => { if (hit && ++t === 100) hitFoe(g, f, { dmg: f.max * 0.2, type: 'blunt', far: true }, g.hero.x, g.hero.y); });
     expect(g.zone.posts.length).toBe(hit ? n - 1 : n); if (hit) expect(f.state).toBe('stagger'); else expect(f.hp).toBeGreaterThan(hp);
   }
+});
+
+test('名を一度奪い終えた石は盾のまま残る。同じ石から再び回復はできない', () => {
+  const { g, f } = meet('cryptdeep', 'nameless');
+  const move = FOES[f.kind].moves.find(q => q.id === 'carve')!;
+  const p = g.zone.posts[0];
+  for (const q of g.zone.posts.slice(1)) g.zone.fell(q);
+  f.hp = f.max * 0.58;
+  stand(g, f.x + 96, f.y);
+  expect(move.when?.(g, f)).toBe(true);
+  play(g, f, 'carve', 8);
+  expect(f.hp).toBeCloseTo(f.max * 0.612);
+  expect(g.zone.posts).toContain(p); expect(p.erased).toBe(true);
+  expect(move.when?.(g, f)).toBe(false);
+});
+
+test('攻撃をせず石の根元へ回避しても名を奪う手を止められる', () => {
+  const { g, f } = meet('cryptdeep', 'nameless');
+  f.hp = f.max * 0.63; const n = g.zone.posts.length;
+  stand(g, f.x + 96, f.y);
+  f.script = FOES[f.kind].moves.find(m => m.id === 'carve')!.run(g, f); f.state = 'act'; f.wait = 0;
+  for (let i = 0; i < 142 && !f.carving; i++) g.update(act({}, g));
+  const p = f.carving!;
+  expect(p).toBeDefined();
+  stand(g, p.x, p.y + 91);
+  for (let i = 0; i < 28; i++) g.update(act({ my: -1, dodge: i === 0 }, g));
+  expect(g.zone.posts.length).toBe(n - 1);
+  expect(f.state).toBe('stagger'); expect(f.carving).toBeUndefined();
+  expect(f.hp).toBeCloseTo(f.max * 0.63);
 });

@@ -15,9 +15,18 @@ function pose(p: string, f: number): Pose {
   switch (p) {
     case 'attack': return { ...b, ...([{ lean: [2, -2, 0], elbow: [-26, -10, 66], hand: [-39, -12, 56], sway: -1.4 }, { lean: [4, -4, 0], elbow: [-22, -20, 66], hand: [-32, -34, 60], sway: -2.4, open: 1.3 }, { lean: [-1, 7, -2], elbow: [-20, 18, 48], hand: [-7, 39, 17], sway: 4, open: 0.7 }, { lean: [-4, 5, -2], elbow: [2, 24, 44], hand: [27, 31, 13], sway: 3, open: 0.8 }] as Partial<Pose>[])[f] };
     case 'slam': return { ...b, ...([{ lift: 3, lean: [0, -2, 1], left: [28, -2, 68], hand: [-37, 0, 60] }, { lift: 9, lean: [0, -5, 2], left: [25, -8, 74], hand: [-33, -8, 74], elbow: [-24, -5, 72], sway: -2, open: 1.4 }, { lift: -2, lean: [0, 6, -4], left: [29, 14, 48], hand: [-33, 20, 34], elbow: [-28, 12, 54], sway: 3.4, open: 1.5 }, { lift: -1.4, lean: [0, 4, -3], left: [29, 12, 50], hand: [-34, 18, 36], elbow: [-28, 10, 56], sway: 2.4, open: 1.2 }] as Partial<Pose>[])[f] };
+    // 二本の枝が閉じ、房ごと開く。先にしなった枝の揺り戻しに縄が遅れて付いてくる。
+    case 'hang': return { ...b, ...([
+      { lean: [3, -2, -1], left: [19, 9, 65], elbow: [-21, 4, 63], hand: [-16, 19, 55], sway: -2, open: 0.5 },
+      { lean: [2, -3, 1], left: [26, 7, 70], elbow: [-20, 8, 67], hand: [-14, 22, 73], sway: -1, open: 0.4 },
+      { lean: [-3, 3, -1], left: [33, 5, 54], elbow: [-25, 5, 63], hand: [-41, 6, 58], sway: 5, open: 1.6 },
+      { lean: [-1, 2, 0], left: [30, 3, 60], elbow: [-27, 4, 62], hand: [-37, 9, 45], sway: -3, open: 1.1 },
+    ] as Partial<Pose>[])[f] };
     case 'guard': return { ...b, lean: [0, 2, -3], elbow: [-22, 16, 56], hand: [-4, 24, 34], left: [22, 18, 56], open: 0.6, sway: 0.6 };
     case 'stagger': return { ...b, lean: [f ? 8 : 5, -7, -2], elbow: [-24, -4, 58], hand: [-34, 2, 26 - f * 6], left: [32, -8, 54], sway: f ? -4 : 3, drop: 2 };
-    case 'down': return { ...b, lean: [2, 9, -8], elbow: [-24, 16, 36], hand: [-35, 24, 4], left: [28, 18, 36], drop: 6, open: 1.4 };
+    case 'down':
+      if (f < 2) return { ...b, lean: [8 - 3 * f, 10 * f, -4], elbow: [-26, 8, 55 - 9 * f], hand: [-39, 24, 13 - 9 * f], left: [31, 12, 57 - 8 * f], sway: -1.2 + 2 * f, drop: 1 + 3 * f, open: 0.77 };
+      return { ...b, lean: [2, 9, -8], elbow: [-24, 16, 36], hand: [-35, 24, 4], left: [28, 18, 36], drop: 6, open: 1.4 };
     default: { const a = (f / 4) * 6.2832, s = Math.sin(a); return { ...b, lean: [s * 0.8, 0, 0], hand: [-36 + s, 8, 46 + Math.cos(a) * 1.4], left: [28 + s, 2, 62 - Math.cos(a)], sway: s * 1.4 }; }
   }
 }
@@ -33,21 +42,38 @@ function hanged(m: Model, top: V3, L: number, sw: V3, coat: number, small = 1): 
 }
 
 export const ROOT: BossArt = {
-  r: 1.9, half: 44, height: 90, mats, n: { walk: 4, attack: 4, slam: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.9, half: 44, height: 90, span: { attack: 47, slam: 46, hang: 52 }, mats, n: { walk: 4, attack: 4, slam: 4, hang: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
     const g = pose(p, f), top = 44 - g.drop * 1.6, L = (x: number, y: number, z: number): V3 => { const k = Math.max(0, z / top) ** 1.6; return [x + g.lean[0] * k, y + g.lean[1] * k, z + g.lean[2] * k]; };
     // 根。前の三本は、地を突く時に持ち上がる。
     for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.2 + hsh(i, 1, 2) * 0.3, len = 20 + hsh(i, 2, 2) * 9, front = Math.sin(a) > 0.3, up = front ? g.lift : 0, c = Math.cos(a), s = Math.sin(a); limb(m, i % 2 ? Part.LegR : Part.LegL, [c * 7, s * 7, 8], [c * 13, s * 13, 7 + Math.max(0, up)], [c * len, s * len * (up < 0 ? 1.12 : 1), Math.max(0.4, up > 0 ? up * 1.5 : 0)], 3.8, 0.9, i); if (i % 2) limb(m, Part.LegL, [c * 13, s * 13, 5 + Math.max(0, up)], [c * 17 - s * 4, s * 17 + c * 4, 5 + up], [c * 21 - s * 9, s * 21 + c * 9, Math.max(0.4, up)], 1.6, 0.6, i + 9); }
     // 幹。縄を呑んだ所は皮が盛り上がり、くびれる。洞は二つの目と、縦に裂けた口。
     const rings = [16.5, 30, 36.4];
-    m.fill(Part.Body, [-22, -22, 0], [22, 22, top + 4], (x0, y0, z) => {
-      const k = Math.max(0, z / top) ** 1.6, x = x0 - g.lean[0] * k, y = y0 - g.lean[1] * k, zz = z - g.lean[2] * k, an = Math.atan2(y, x), d = Math.hypot(x, y * 1.08);
-      let rad = 9.4 + 7 * Math.exp(-zz / 5) + Math.max(0, zz - 34) * 0.18 + Math.sin(an * 5 + zz * 0.06) * 1 + Math.sin(an * 9 - zz * 0.1) * 0.45; for (const q of rings) { const u = zz - q - Math.sin(an + q) * 1.2; rad += Math.exp(-((Math.abs(u) - 2.2) ** 2)) * 1.1 - Math.exp(-u * u * 1.4) * 0.8; }
-      if (d > rad || zz > top) return 0;
+    // 木の外にある点についてまで節のくびれを計算しない。三つの縄と樹皮が最も膨らんだ時の太さを上限にする。
+    let y=0, zz=0, dx=0, core=0, bound=0, dy2=0;
+    m.fill(Part.Body, [-22,-22,0], [22,22,top+4], x0 => {
+      const x=x0-dx;
+      if (x*x + dy2 > bound) return 0;
+      const an = Math.atan2(y,x), d = Math.hypot(x,y*1.08);
+      let rad = core + Math.sin(an*5+zz*0.06) + Math.sin(an*9-zz*0.1)*0.45;
+      for (const q of rings) {
+        const u = zz-q-Math.sin(an+q)*1.2;
+        rad += Math.exp(-((Math.abs(u)-2.2)**2))*1.1 - Math.exp(-u*u*1.4)*0.8;
+      }
+      if (d > rad) return 0;
       if (y > 0) { const ex = Math.abs(x - Math.sin(zz) * 0.3), eye = ((ex - 3.8) / 2) ** 2 + ((zz - 27.4 + (ex - 3.8) * (x > 0 ? 0.5 : 0.3)) / 1.7) ** 2, mw = 3.4 * Math.sqrt(Math.max(0, 1 - ((zz - 15.4) / 7.6) ** 2)) * (0.8 + hsh(Math.round(zz * 0.9), 1, 1) * 0.5); if (eye < 1) return d > rad - 2.6 ? 0 : HOLE; if (Math.abs(x) < mw && zz < 23) return d > rad - 4 ? 0 : HOLE; if (Math.abs(x) < mw + 1.1 && zz < 24) return BARK3; if (eye < 2) return BARK3; }
       for (const q of rings) { const u = zz - q - Math.sin(an + q) * 1.2; if (Math.abs(u) < 0.75) return Math.sin(an * 22 + u * 3) > 0 ? ROPE : ROPE2; }
       if (y > 0 && Math.abs(x + 1) < 1 + Math.sin(zz) * 0.4 && zz < 8.4 && d > rad - 1.6) return SAP;
       const v = Math.sin(an * 14 + Math.sin(zz * 0.3) * 1.4); return v > 0.62 ? BARK3 : v < -0.5 ? BARK2 : y < 0 && hsh(Math.round(an * 5), 0, Math.round(zz * 0.3), 5) < 0.2 ? MOSS : BARK;
+    },false,(y0,z) => {
+      const k = Math.max(0,z/top)**1.6;
+      zz = z-g.lean[2]*k;
+      if (zz>top) return false;
+      dx = g.lean[0]*k; y = y0-g.lean[1]*k;
+      core = 9.4 + 7*Math.exp(-zz/5) + Math.max(0,zz-34)*0.18;
+      bound = (core+1.46+1.1*rings.length)**2;
+      dy2 = (y*1.08)**2;
+      return dy2<=bound;
     });
     for (const s of [-1, 1]) { const e = L(s * 3.8, 7.6, 27.2); if (p === 'down') continue; m.ell(Part.Body, e, 0.9, 1.2, 0.8, EYE); for (const d of [-0.4, 0.4]) m.feature([e[0] + d, e[1] + 1.4, e[2]], [0, 1, 0], EYE, false); }
     // 口の中に残った、いちばん古い、子どもの丈の縄。

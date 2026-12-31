@@ -16,19 +16,43 @@ const B = (o: Partial<Beast> = {}): Beast => ({ hip: [0, -11, 17], mid: [0, -3, 
 function pose(p: string, f: number): Beast {
   switch (p) {
     case 'attack': case 'sweep': return [B({ hip: [0, -11, 15], sho: [0, 5, 26], head: [0, 11, 30], handR: [-13, 2, 30], handL: [10, 12, 6], jaw: 0.6 }), B({ hip: [0, -11, 13], sho: [0, 2, 28], head: [0, 7, 33.6], face: [0, 0.9, -0.4], handR: [-14, -6, 38], handL: [13, 3, 26], jaw: 1 }), B({ hip: [0, -8, 17], sho: [0, 11, 19], head: [-1, 19, 17], handR: [3, 25, 5], handL: [12, 15, 14], jaw: 0.8, sway: 2 }), B({ hip: [0, -8, 16], sho: [0, 11, 18], head: [1, 19, 15], handR: [12, 18, 3], handL: [-4, 21, 12], jaw: 0.4, sway: 1.4 })][f];
+    // 振り抜いた右前脚を床につき、左の爪を胸の下から外へ払う。
+    case 'backhand': return [
+      B({ hip: [0,-9,14], sho: [-3,7,16], head: [-4,14,14], handR: [-10,15,1.5], handL: [-3,14,7], jaw: 0.63, sway: -1 }),
+      B({ hip: [0,-8,17], mid: [-3,-1,20], sho: [-4,4,19], head: [-2,10,20], handR: [-10,15,1.5], handL: [-11,13,10], jaw: 0.82, sway: -2 }),
+      B({ hip: [0,-8,16], mid: [2,-1,19], sho: [3,7,22], head: [4,15,22], handR: [-10,15,1.5], handL: [22,15,13], jaw: 1, sway: 2 }),
+      B({ hip: [0,-10,16], mid: [2,-3,18], sho: [4,5,20], head: [4,13,15], handR: [-10,15,1.5], handL: [17,3,6], jaw: 0.5, sway: 1 }),
+    ][f];
+    case 'bite': return [
+      B({ hip: [0,-9,16], sho: [0,4,18], head: [0,13,14], handR: [-9,14,1.5], handL: [12,7,1.5], jaw: 0.44 }),
+      B({ hip: [0,-13,14], mid: [0,-8,16], sho: [0,1,12], head: [0,8,14], handR: [-9,14,1.5], handL: [12,10,1.5], jaw: 1, face: [0,0.98,0.16] }),
+      B({ hip: [0,-8,15], mid: [0,0,16], sho: [0,10,12], head: [0,21,12], handR: [-11,9,1.5], handL: [13,7,1.5], jaw: 0.35, face: [0,1,0] }),
+      B({ hip: [0,-6,14], mid: [0,1,18], sho: [0,9,16], head: [0,18,11], handR: [-8,18,1.5], handL: [10,9,1.5], jaw: 0.05 }),
+    ][f];
+    case 'feed': {
+      const z = [12,8,6,14][f];
+      return B({ hip: [0,-12,18], mid: [0,-5,17], sho: [0,4,10+0.38*z], head: [0,14,z],
+        handR: [-9,18,1.4], handL: [8,17,1.4], jaw: [0.32,0.81,0.07,0.18][f], face: [0,0.85,-0.53], sway: -0.5 });
+    }
     case 'crouch': return [B({ hip: [0, -11, 12], mid: [0, -4, 13], sho: [0, 5, 12], head: [0, 13, 11], face: [0, 0.97, 0.2], handR: [-11, 9, 1.4], handL: [11, 8, 1.4], jaw: 0.3 }), B({ hip: [0, -12, 12], mid: [0, -5, 10.6], sho: [0, 3, 8], head: [0, 11, 7.6], face: [0, 0.9, 0.42], handR: [-13, 5, 1.4], handL: [13, 4, 1.4], footR: [-7, -8, 0], footL: [7, -7, 0], jaw: 0.7 }), B({ hip: [0, -9, 18], sho: [0, 9, 13], head: [0, 17, 9], face: [0, 0.8, -0.6], handR: [-6, 19, 1.4], handL: [6, 19, 1.4], jaw: 1.05, sway: 2 }), B({ hip: [0, -10, 14], mid: [0, -3, 15], sho: [0, 7, 13], head: [0, 15, 9], face: [0, 0.8, -0.6], handR: [-9, 15, 1.4], handL: [9, 15, 1.4], jaw: 0.6 })][f];
     case 'chain': return [B({ hip: [0, -5, 17], mid: [0, -2, 24], sho: [0, 1, 32], head: [0, 7, 38], handR: [-13, 4, 32], handL: [10, 8, 22], footR: [-6, -8, 0], footL: [6, 0, 0], jaw: 0.4, whip: 0 }), B({ hip: [0, -5, 16], mid: [0, -4, 24], sho: [0, -2, 32], head: [0, 3, 39], handR: [-12, -9, 41], handL: [11, 7, 26], footR: [-6, -8, 0], footL: [6, 2, 0], jaw: 0.7, whip: 1 }), B({ hip: [0, -5, 16], mid: [0, 0, 22], sho: [0, 6, 28], head: [0, 13, 30], handR: [-1, 18, 23], handL: [12, 0, 20], footR: [-6, -9, 0], footL: [6, 4, 0], jaw: 1, whip: 2, sway: 2 }), B({ hip: [0, -6, 15], mid: [0, 0, 21], sho: [0, 6, 26], head: [0, 13, 27], handR: [6, 14, 15], handL: [12, 0, 18], footR: [-6, -9, 0], footL: [6, 4, 0], jaw: 0.6, whip: 3, sway: 1.6 })][f];
     case 'guard': return B({ hip: [0, -5, 17], mid: [0, -2, 25], sho: [0, 0, 33], head: [0, 5, 40], face: [0, 0.7, 0.7], handR: [-15, 3, 30], handL: [15, 3, 30], footR: [-6, -8, 0], footL: [6, -1, 0], jaw: 1.1 });
     case 'stagger': return B({ hip: [0, -11, 10 - f * 3], mid: [1, -4, 14 - f * 3], sho: [3, 4, 16 - f * 4], head: [6, 11, 14 - f * 6], face: [0.4, 0.8, -0.5], handR: [-10, 8, 1.4], handL: [14, 4, 1.4], footR: [-9, -7, 0], footL: [9, -13, 0], jaw: 0.9, sway: -1 });
-    case 'down': return B({ hip: [0, -12, 6], mid: [1, -4, 6.6], sho: [2, 5, 5], head: [5, 13, 3.6], face: [0.4, 0.9, 0], handR: [-13, 12, 1.4], handL: [15, 9, 1.4], footR: [-10, -17, 0], footL: [10, -18, 0], jaw: 0.7 });
+    case 'down':
+      if (f < 2) return B({
+        hip: [-1, -11, 12 - f * 3], mid: [1, -6, 11 - f * 3], sho: [2, 4, 8 - f * 2],
+        head: [3 + f, 14, 6 - f * 2], face: [0.24, 0.9, -0.2], handR: [-8 - f * 3, 13, 1.4],
+        handL: [15, 6, 1.4], footR: [-6 - f * 3, -10 - f * 5, 0], footL: [9, -11 - f * 4, 0], jaw: 1.2, sway: 0.9,
+      });
+      return B({ hip: [0, -12, 6], mid: [1, -4, 6.6], sho: [2, 5, 5], head: [5, 13, 3.6], face: [0.4, 0.9, 0], handR: [-13, 12, 1.4], handL: [15, 9, 1.4], footR: [-10, -17, 0], footL: [10, -18, 0], jaw: 0.7 });
     default: { const run = p === 'run', a = (f / 4) * 6.2832, s = Math.sin(a), c = Math.cos(a), L = run ? 8 : 4.6, up = run ? 4 : 2.4; return B({ hip: [s * 0.6, -11, 17 + c * (run ? 2 : 0.6)], sho: [-s * 0.6, run ? 9 : 7, 20.6 - c * (run ? 2 : 0.6)], head: [-s * 0.4, run ? 18.5 : 15.6, 19 - c * (run ? 1.4 : 0.5)], handR: [-8.6, 12 + s * L, 1.4 + Math.max(0, c) * up], handL: [8.6, 12 - s * L, 1.4 + Math.max(0, -c) * up], footR: [-6.4, -11 - s * L * 0.8, Math.max(0, -c) * up], footL: [6.4, -11 + s * L * 0.8, Math.max(0, c) * up], jaw: run ? 0.8 : 0.3, sway: run ? 2.6 : 1 + s * 0.4 }); }
   }
 }
 
 export const MANOR_LORD: BossArt = {
-  r: 1.9, half: 36, height: 58, mats, n: { walk: 4, run: 4, attack: 4, crouch: 4, chain: 4, guard: 1, stagger: 2, down: 1 },
+  r: 1.9, half: 36, height: 58, mats, n: { walk: 4, run: 4, attack: 4, backhand: 4, bite: 4, feed: 4, crouch: 4, chain: 4, guard: 1, stagger: 2, down: 3 },
   make(m, p, f) {
-    const g = pose(p, f), spine = (t: number): V3 => { const a = lerp3(g.hip, g.mid, t), b = lerp3(g.mid, g.sho, t); return lerp3(a, b, t); }, lie = p === 'down';
+    const g = pose(p, f), spine = (t: number): V3 => { const a = lerp3(g.hip, g.mid, t), b = lerp3(g.mid, g.sho, t); return lerp3(a, b, t); }, lie = p === 'down' && f === 2;
     const fr = (t: number): { c: V3; T: V3; X: V3; U: V3 } => { const a = spine(Math.max(0, t - 0.05)), b = spine(Math.min(1, t + 0.05)), T = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), X = norm(cross(T, [0, -T[2], Math.abs(T[1]) + 0.001])); return { c: spine(t), T, X: norm([Math.abs(T[2]) > 0.95 ? 1 : X[0], X[1], X[2]]), U: cross(X, T) }; };
     // 胴：背は上着、腹は破れたシャツから膨れた生身。背骨の節が布を突き上げる。
     for (let i = 0; i < 20; i++) {
