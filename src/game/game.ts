@@ -1,3 +1,4 @@
+import { healing, smokeHeal } from './skill-measures';
 import { keepPoint, type GuardPoint } from './spear';
 import { beginDuel, defeat, type Duel } from './duel';
 import type { Fall } from './return-trip';
@@ -608,7 +609,7 @@ export class Game {
         }
         if (p.kind === 'bell') { if (p.chime?.folded) continue; ringBell(this, p); }
         if (p.hit.kindle) this.lightOil(s);
-        if (p.kind === 'smoke' && !p.hit.screen && inShape(s, h.x, h.y, 0)) this.heal(this.stats.hp * 0.03);
+        if (p.kind === 'smoke' && !p.hit.screen && inShape(s, h.x, h.y, 0)) this.heal(smokeHeal(this.stats));
         for (const f of this.foesNear(p.x, p.y, p.r + 30)) {
           if (f.state === 'dead' || f.state === 'sleep' || !inShape(s, f.x, f.y, f.r)) continue;
           if (p.hit.ground && f.z > 12 || p.hit.solid && FOES[f.kind].sound === 'ghost') continue;
@@ -802,7 +803,7 @@ export class Game {
   power(type: Wound, fam: Family | Power, tags: readonly Tag[], kit?: AttackKit): number { return powerOf(this, type, fam, tags, kit); }
   family(): Family { return familyOf(this.gear.weapon); }
   gainSpirit(n: number): void { this.hero.spirit = Math.min(this.stats.spirit, this.hero.spirit + n); }
-  heal(n: number, leech = false): void { const h = this.hero; if (h.dead > 0 || n <= 0) return; h.hp = Math.min(this.stats.hp, h.hp + n * (1 + (leech ? 0 : this.stats.heal) / 100)); if (!leech) this.fx({ k: 'heal', x: h.x, y: h.y, n }); }
+  heal(n: number, leech = false): void { const h = this.hero; if (h.dead > 0 || n <= 0) return; h.hp = Math.min(this.stats.hp, h.hp + (leech ? n : healing(this.stats, n))); if (!leech) this.fx({ k: 'heal', x: h.x, y: h.y, n }); }
   /** art は護りの見た目。省けば祈りの護りの枠になる。 */
   breakWard(): void {
     const f = this.onWardBreak;

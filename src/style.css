@@ -600,3 +600,21 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   .talents .card .head { margin-bottom:0; }
   .talents .side-col .acts { margin-bottom:0; }
 }
+
+/* 出す技に手を入れても、気力の目安と取り外しは同じ所に残す。 */
+.dock .num.sp.enough { color:#ffdd83; }
+.skills .skill-info { display:flex; flex-direction:column; }
+.skills .detail { flex:1; }
+.skills .skill-actions { flex:none; margin:0; gap:calc(4 * var(--u)); flex-wrap:wrap; }
+.skills .skill-actions .opt { justify-content:center; padding-inline:calc(5 * var(--u)); }
+.skillbar .marked .kbd, .dock .marked .key {
+  background:#162832; color:#e5f8ff; border-color:#f3c773;
+  box-shadow: 0 calc(2 * var(--u)) #72bada;
+}
+@media (max-height:415px) {
+  .skills .skillbar .opt { padding-inline:calc(2 * var(--u)); }
+  .skills .skillbar .ic, .skills .skillbar .cell {
+    width:calc(24 * var(--u)); min-width:calc(24 * var(--u));
+    height:calc(24 * var(--u)); min-height:calc(24 * var(--u));
+  }
+}

@@ -1,4 +1,5 @@
 // 装備・技の説明を組み立てる。
+import { skillPrice, support } from './skill-support';
 import { missingSkills } from '../game/gift-skills';
 import { reservations } from '../game/outfits';
 import { FERRY_WAIT } from '../game/javelins';
@@ -193,6 +194,9 @@ export function skillText(f: Forecast): string {
   const { s, P, count, command, throwNext } = f;
   if (command) return `次は${command}。もう一度押して合図する。`;
   switch (s.id) {
+    case 'shroud':
+      if (P.f.has('painless')) return '近くの骸を食べて敵を腐らせる。骸が切れるか、自分で脱ぐと腐りが弾ける。';
+      break;
     case 'bash':
       if (P.trap) return '敵が踏むと盾が飛び出し、体勢を大きく削る。';
       break;
@@ -257,6 +261,9 @@ export function skillNote(f: Forecast): string {
     out.push((f.s.id === 'riposte' ? '弾いて' : '正面に当てて') + '1秒以内に通常攻撃。照準の脇に印が二つ出る。');
   if (f.s.id === 'bash' || f.s.id === 'crush') out.push('主の体勢を削り切ると、動きが止まり、追撃の隙ができる。');
   if (f.s.id === 'break') out.push(`主に骨割りを決めると、追撃の隙が最大${BREAK_TIME}秒縮む。`);
+  if (f.s.id === 'aegis') out.push('体力を囲む金の帯が残りの護り。重ねると量は多い方、残り時間は長い方が残る。');
+  if (f.s.id === 'tremor') out.push('最初の一踏みも回数に入る。立ち止まっている間も残り時間は減る。');
+  if (f.s.id === 'raise') out.push('一体も起こせなければ、払った体力は戻る。');
   if (f.s.id === 'oil') out.push('隣り合う敵にまとめて火をつけると、爆風の威力は最大1.5倍。一体に当たるのは0.25秒に一度。');
   if (f.pullArrow) out.push('壁際に縫い止めるなら通常射撃。遠くの巨体は引けず、印が付き体勢が削れる。');
   if (f.s.id === 'volley' && f.count > 1) out.push('一度に同じ敵に当たる矢は、二本目から威力が7割になる。');
@@ -271,7 +278,7 @@ export function skillFacts(g: Game, f: Forecast, detail = false, foe = currentOp
   if (f.command) return el('span', 'facts', el('span', '', '消費なし'));
   const { P, s, gift, count, spirit, hp, near, far } = f;
   const amount = Math.round(near) + (near === far ? '' : '〜' + Math.round(far));
-  const unit = count > 1 || P.ring ? '一撃 ' : '';
+  const bonus = support(g, f), unit = bonus?.strike ?? (count > 1 || P.ring ? '一撃 ' : '');
   const out = [`${unit}${WOUND_NAMES[P.type]} ${amount}${s.id === 'corpseburst' ? '〜' : ''}`];
   if (P.ring) out.push('四方向');
   const n = units(f);
@@ -289,7 +296,7 @@ export function skillFacts(g: Game, f: Forecast, detail = false, foe = currentOp
   if (detail && !s.tags.includes('ally') && (f.expanded || Math.abs(scope - 1) >= 0.005)) {
     out.push(`${f.width ? '当たる幅' : '範囲'} ${Math.round(scope * 100)}%${f.expanded ? '（拡大込み）' : ''}`);
   } else if (f.expanded) out.push(VIRTUES.radius.label);
-  if (spirit) out.push(`気力 ${fmt(spirit)}`);
+  if (spirit) out.push(`気力 ${skillPrice(spirit)}`);
   if (hp) {
     const n = hp * 100 / g.stats.hp;
     const cost = Number(n.toFixed(1));
@@ -297,7 +304,7 @@ export function skillFacts(g: Game, f: Forecast, detail = false, foe = currentOp
   }
   if (f.throwNext?.passage) out.push(`渡った後 ${FERRY_WAIT}秒`);
   else if (P.cd > 0.05) out.push(`クールダウン ${fmt(P.cd)}秒`);
-  const e = el('span', 'facts', el('span', '', out[0]), matchup(foe, P.type), ...out.slice(1).map(t => el('span', '', t)));
+  const e = el('span', 'facts', ...(bonus?.first ?? []).map(t => el('span', '', t)), el('span', '', out[0]), matchup(foe, P.type), ...out.slice(1).map(t => el('span', '', t)));
   if (detail) {
     if (f.cooldown > 0) e.append(el('span', 'down', `あと${fmt(f.cooldown)}秒`));
     if (spirit > g.hero.spirit || hp >= g.hero.hp - 1) e.append(el('span', 'down', spirit > g.hero.spirit ? '気力不足' : '体力不足'));

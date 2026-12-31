@@ -64,6 +64,7 @@ import { Afflictions } from './afflictions';
 import { Vessel } from './vessel';
 import { affinity, faced } from '../game/matchup';
 import { against, chooseFoe, fromStop, opponents, weakness } from './opponents';
+import { charge, lampTarget, markArt, markedArt, skillPrice, spiritLine, spiritNumber } from './skill-support';
 import { costRow, lockLabel, lastStandLine, itemCard, itemIcon, itemLabel, skillFacts, skillNote, skillText } from './describe';
 import { returnIn } from '../game/foe-ai';
 import { bearing, walkingArrow } from './north';
@@ -277,7 +278,10 @@ export class Ui {
     this.blood.draw(real, hk, this.late, h.ward / st.hp, hk < 0.3 && h.dead <= 0,
       drainLevel(g), (h.drained?.tick ?? 0) > g.tick, g.buffed('stitch') ? g.works.clot/st.hp : 0);
     text(this.hpT, String(Math.max(0, Math.ceil(h.hp))));
-    const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(Math.floor(h.spirit)));
+    const aim = lampTarget(g);
+    this.lamp.mark = aim / st.spirit;
+    cls(this.spT, 'enough', !!aim && h.spirit >= aim);
+    const sk = h.spirit / st.spirit; this.lampLate = Math.max(sk, this.lampLate - real * 0.6); this.lamp.draw(real, sk, this.lampLate); text(this.spT, String(spiritNumber(h.spirit, aim)));
     const capped = g.level >= LEVEL_CAP;
     width(this.xp, capped ? 1 : g.xp / xpNeed(g.level));
     text(this.lv, String(g.level)); cls(this.lv, 'more', g.points > 0); this.lv.title = capped ? 'レベル上限' : 'レベル'; this.sky.style.setProperty('--t', String(g.time / DAY_LEN));
@@ -286,6 +290,7 @@ export class Ui {
     this.slots.forEach((s, i) => {
       const q = g.skillBar[i], id = q?.id ?? '';
       cls(s.e, 'shut', i >= open);
+      cls(s.e, 'marked', !!aim && markedArt(g, id));
       if (s.id !== id) { s.id = id; if (id) s.im.src = skillIcon(id); s.im.hidden = !id; }
       text(s.key, keys[i]);
       const ammo = id === 'hurl' && g.params[i] ? quiver(g, g.params[i]!) : undefined;
@@ -955,7 +960,23 @@ export class Ui {
   private skillPage(g: Game, box: HTMLElement): void {
     const foes = opponents(g), foe = against(foes, this.compareFoe);
     const open = skillSlots(g.level), keys = skillKeys(this.host.settings.keys), cur = g.skillBar[this.pickSkill];
-    const bar = el('div', 'skillbar', ...g.skillBar.map((s, i) => btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', i >= open ? `レベル ${[1, 1, 2, 4, 8, 14][i]} から` : s ? SKILLS[s.id].name : '空き')], () => { if (i < open) { this.pickSkill = i; this.again(); } }, i === this.pickSkill ? 'sel' : '', i >= open)));
+    const reset = (): void => {
+      this.again();
+      const detail = this.panel?.querySelector('.skills .detail');
+      if (detail) detail.scrollTop = 0;
+    };
+    const bar = el('div', 'skillbar');
+    g.skillBar.forEach((s, i) => {
+      const marked = s && markedArt(g, s.id);
+      const name = i >= open ? `レベル ${[1, 1, 2, 4, 8, 14][i]} から` : s ? SKILLS[s.id].name : '空き';
+      const row = btn([el('span', 'kbd', keys[i]), s ? img(skillIcon(s.id), 'ic') : el('span', 'cell'), el('span', 'nm', name)],
+        () => { this.pickSkill = i; reset(); }, i === this.pickSkill ? 'sel' : '', i >= open);
+      if (marked) {
+        row.classList.add('marked');
+        row.setAttribute('aria-label', `${name}（気力に印） ${keys[i]}`);
+      }
+      bar.append(row);
+    });
     const fams = [g.family(), 'fire', 'prayer', 'taint'] as const, list = el('div', 'scroll list');
     for (const f of fams) {
       list.append(el('h3', '', FAMILY_NAMES[f]));
@@ -965,13 +986,27 @@ export class Ui {
           el('span', '', s.name, on >= 0 ? el('span', 'kbd', keys[on]) : null),
           el('span', 'small', facts ? skillText(facts) : `レベル ${learnAt(s.id)} で使える`),
           facts ? el('span', 'small gold', skillFacts(g, facts, false, foe)) : null)],
-          () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); this.again(); }, cur?.id === s.id ? 'sel' : '', !facts));
+          () => { setSkill(g, this.pickSkill, s.id); this.host.sound('select'); reset(); }, cur?.id === s.id ? 'sel' : '', !facts));
       }
     }
-    const side = el('div', 'detail scroll', chooseFoe(foes, this.compareFoe, id => { this.compareFoe = id; this.again(); }));
+    const side = el('div', 'detail scroll', chooseFoe(foes, this.compareFoe, id => { this.compareFoe = id; reset(); }));
+    const acts = el('div', 'acts skill-actions');
+    const rail = el('div', 'skill-info', side, acts);
     if (cur) {
       const facts = forecast(g, cur.id), s = facts.s;
       side.append(el('h3', '', s.name), el('div', '', skillText(facts)), el('div', 'gold', skillFacts(g, facts, true, foe)));
+      const cost = charge(g, s.id), marked = markedArt(g, s.id);
+      if (cost || marked) {
+        if (marked) side.append(el('div', 'small gold', `気力${skillPrice(cost)}に印。両側の爪が伸びると一回分。`));
+        if (cost) side.append(el('div', 'small', spiritLine(g)));
+        const pin = btn(marked ? '印を消す' : '気力に印', () => {
+          markArt(g, s.id);
+          this.host.sound('select');
+          reset();
+        }, marked ? 'main' : '');
+        pin.title = marked ? '灯の印を消す' : `一回分の気力${skillPrice(cost)}を青い灯に刻む。ほかの技にも使える。`;
+        acts.append(pin);
+      }
       const note = skillNote(facts);
       if (note) side.append(el('p', 'small', note));
       side.append(el('h3', '', 'この技に働く装備'));
@@ -997,9 +1032,9 @@ export class Ui {
         side.append(el('p', 'small', (facts.width ? '当たる幅' : '範囲') + 'は装備の効果がない時を100%としている。'));
       side.append(el('p', 'small', '威力は今の装備と構えでの一撃。敵の鎧や耐性で変わる。'));
       side.append(el('p', 'small', '武器の技の位置は系統ごとに覚える。火・祈り・穢れの技は持ち替えても同じ欄に残る。'));
-      side.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); this.again(); }));
+      acts.append(btn('この技を外す', () => { setSkill(g, this.pickSkill, null); reset(); }));
     } else side.append(el('div', 'small', '技を選ぶと、この欄に入る'));
-    box.append(bar, list, side);
+    box.append(bar, list, rail);
   }
   /** 能力：八つの筋を、上から順に深くなる石の窪みで一望する。詳しいことは右の札に出す。 */
   private talentPage(g: Game, box: HTMLElement): void {

@@ -1,3 +1,4 @@
+import { WARCRY_POWER, spiritPerSecond } from './skill-measures';
 import { count } from './duel';
 import { soothe } from './ailments';
 import { smother } from './siege';
@@ -118,7 +119,7 @@ export function powerOf(g: Game, type: Wound, fam: Family | Power, tags: readonl
   else p -= 15 * (f.voices ?? 0);
   let k = 1 + p / 100;
   const h = g.hero;
-  if (h.buffs.warcry > 0) k *= 1.25;
+  if (h.buffs.warcry > 0) k *= WARCRY_POWER;
   if (h.buffs.rush > 0) k *= 1.12;
   if (h.buffs.spite > 0) k *= 1.2;
   if (f.warddmg && h.ward > 0) k *= 1.15;
@@ -255,7 +256,7 @@ function timers(g: Game, dt: number): void {
     if ((s.rot -= dt) < 1e-9) soothe(h, 'rot');
   }
   if (h.dead > 0) return;
-  const regenSpirit = (7 + g.level * 0.05) * (1 + st.spiritRegen / 100);
+  const regenSpirit = spiritPerSecond(g.level, st);
   h.spirit = Math.min(st.spirit, h.spirit + regenSpirit * dt * (backToWall(g, dt) ? 3 : 1));
   let regen = st.regen + (g.flag('regenpct') ? st.hp * 0.007 : 0);
   if (h.lastHitT > 6 && regen >= 0) regen += st.hp * 0.012; // 戦いの外では少しずつ戻る

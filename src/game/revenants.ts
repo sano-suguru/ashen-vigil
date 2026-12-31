@@ -1,3 +1,4 @@
+import { shadeTime, wingLife } from './skill-measures';
 import type { Game } from './game';
 import type { Cast } from './skills';
 import type { Ally, Body, Foe, Hit, Shot } from './types';
@@ -143,7 +144,7 @@ export class Revenants {
           break;
         }
       }
-      const side = g.summon('shade', p.x, p.y, 14 * P.dur, hit, (P.kit ?? g.kit).stats.hp * 0.34, 'wing');
+      const side = g.summon('shade', p.x, p.y, shadeTime(P), hit, wingLife((P.kit ?? g.kit).stats), 'wing');
       if (aim) side.quarry = aim;
       side.heading = a + Math.PI;
       g.fx({ k: 'shaderise', art: 'warden', x: side.x, y: side.y });

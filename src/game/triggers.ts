@@ -1,3 +1,4 @@
+import { WARCRY_HURT, spiritPerHit, PARRY_SPIRIT } from './skill-measures';
 // 能力・固有装備・宿した穢れの、当てた時・倒した時・打たれた時の効き。
 import { afflict } from './ailments';
 import { hastenSkills } from './skills';
@@ -21,7 +22,7 @@ export function onHeroHit(g: Game, f: Foe, h: Hit, dmg: number, broke: boolean, 
   }
   g.tally.dealt += dmg; g.probe?.(f, h, dmg);
   if (!h.far) { g.focus = f.id; g.focusT = 5; }
-  if (h.basic) g.gainSpirit(4 + kit.stats.spiritHit);
+  if (h.basic) g.gainSpirit(spiritPerHit(kit.stats));
   virtueOnHit(g, f, h, incoming); relicWound(g, f, h);
   if (h.type === 'holy' && kit.statFlags['holymark']) f.mark = Math.max(f.mark, 2.5);
   if (f.traits.includes('calling')) callForHelp(g, f);
@@ -73,14 +74,14 @@ export function onHeroHurt(g: Game, d: number, _type: Wound, o: { foe?: Foe | nu
   const h = g.hero, st = g.stats;
   if (!o.dot && g.parry && g.parry.t > 0) {
     const p = g.parry;
-    g.gainSpirit(22); p.f(); p.t = Math.min(p.t, 0.12); h.ghost = Math.max(h.ghost, 0.25);
+    g.gainSpirit(PARRY_SPIRIT); p.f(); p.t = Math.min(p.t, 0.12); h.ghost = Math.max(h.ghost, 0.25);
     g.fx({ k: 'parry', x: h.x, y: h.y });
     if (o.foe && !o.foe.hidden && o.foe.state !== 'stagger') pressPoise(g, o.foe, 45);
     return 0;
   }
   if (!o.dot && d > 0) d = g.relics.iron.absorb(g, d);
   if (g.flag('lowguard') && h.hp < st.hp * 0.3) d *= 0.7;
-  if (g.buffed('warcry')) d *= 0.8;
+  if (g.buffed('warcry')) d *= WARCRY_HURT;
   if (!o.dot && o.foe && o.foe.state !== 'dead') {
     const f = o.foe;
     if (st.thorns > 0 && hypot(f.x - h.x, f.y - h.y) < 120) hitFoe(g, f, { dmg: st.thorns, type: 'pierce', far: true }, h.x, h.y);

@@ -8,6 +8,7 @@ import { forecast } from '../game/skill-forecast';
 import { SKILLS } from '../game/skills';
 import { WOUND_NAMES, type Wound } from '../game/types';
 import { btn, el, img } from './dom';
+import { skillPrice } from './skill-support';
 import { observed } from './duel-notes';
 import { skillIcon } from './icons';
 import { remembered, weakness } from './opponents';
@@ -38,7 +39,7 @@ export function prepare(g: Game, d: Defeat) {
   if (id) {
     const { spirit } = forecast(g, id);
     if (spirit > 0 && spirit <= g.stats.spirit) {
-      const price = `今の「${SKILLS[id].name}」に気力${Math.ceil(spirit)}。`;
+      const price = `今の「${SKILLS[id].name}」に気力${skillPrice(spirit)}。`;
       const timing = !short && id === 'aegis' && d.skills.aegis && !d.ward
         ? '護りで防いだ傷はない。敵が振りかぶる時に唱えてみる。'
         : short ? '気力が戻るまで通常攻撃でつなぐ。' : '攻撃に使い切らず、一回分を残す。';

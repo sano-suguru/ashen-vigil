@@ -1,3 +1,4 @@
+import { wardSize, wardTime } from './skill-measures';
 // 聖都の遺品。一本の線、踏んだ灯、敵が振りかぶる時刻を覚える。
 // 他の技や装備による再発動では、残っている印を複製しない。
 import type { Game } from './game';
@@ -20,7 +21,7 @@ export class Prayers {
 
   guard(c: Cast, hit: Hit): void {
     const { g, P } = c;
-    const left = (P.kit ?? g.kit).stats.hp * 0.3 * P.dmg, t = 8 * P.dur;
+    const left = wardSize((P.kit ?? g.kit).stats, P), t = wardTime(P);
     g.ward(left, t);
     this.thorns = P.f.has('briar') ? { kit: P.kit ?? g.kit, store: 0, left, r: 62 * P.area, t } : null;
     g.onWardBreak = () => {

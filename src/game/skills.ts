@@ -1,3 +1,4 @@
+import { parryTime, cryTime, tremorSteps, tremorTime, SMOKE_INTERVAL, smokeTime, novaHeal, shadeTime, shadeLife, thrallTime, thrallCount, thrallLimit, thrallLife, shroudDrain } from './skill-measures';
 import { weave } from './barricade';
 import { runOn, solid, freeFraction } from './ground-path';
 import { movable } from './weapon-tech';
@@ -145,7 +146,7 @@ const LIST: Skill[] = [
       g.fx({ k: 'cone', art: 'bash', x: c.x, y: c.y, a: c.dir, r, type: P.type });
     } }),
   S({ id: 'riposte', name: '返し刃', fam: 'sword', desc: '一瞬構え、攻撃を弾くと周囲を斬り返す。気力が戻り、通常攻撃の三打目へ続く。', cost: 8, cd: 3, wind: 0.02, end: 0.5, pose: 'riposte', tags: ['melee', 'guard'], type: 'cut', mult: 4.8, armor: true,
-    cast(c) { const { g } = c; g.parry = { t: 0.45 * c.P.dur, f: () => riposteBlow(c) }; g.fx({ k: 'guard', art: 'riposte', x: c.x, y: c.y, a: c.dir }); if (!c.first) riposteBlow(c); } }),
+    cast(c) { const { g } = c; g.parry = { t: parryTime(c.P), f: () => riposteBlow(c) }; g.fx({ k: 'guard', art: 'riposte', x: c.x, y: c.y, a: c.dir }); if (!c.first) riposteBlow(c); } }),
   S({ id: 'whirl', name: '旋回斬り', fam: 'sword', desc: '歩きながら三度回って斬る。囲まれた時に。', cost: 22, cd: 1.2, wind: 0.08, end: 0.62, pose: 'spin', tags: ['melee', 'area', 'self'], type: 'cut', mult: 1.3, walk: 0.75, armor: true,
     cast(c) { const { g, P } = c, n = 3 + P.n; sequence(c, n, WHIRL_STEP, () => { const p = c.first ? g.hero : c; strike(g, circle(p.x, p.y, 50 * P.area), hitOf(c, 1.3, { push: P.pull ? 0 : 30, poise: 12 })); g.fx({ k: 'whirl', art: 'whirl', x: p.x, y: p.y, r: 50 * P.area, type: P.type }); }); } }),
   // ───── 両手武器
@@ -183,8 +184,8 @@ const LIST: Skill[] = [
       if (prepared?.size) behead(c, targets, prepared);
       g.fx({ k: 'sweep', art: full ? 'executioner' : 'sweep', x: c.x, y: c.y, a: c.dir, r, type: P.type });
     } }),
-  S({ id: 'warcry', name: '雄叫び', fam: 'great', desc: '吠えてまわりの敵を竦ませ、しばらくダメージと防御力が上がる。', cost: 20, cd: 14, wind: 0.1, end: 0.4, pose: 'warcry', tags: ['self', 'area'], type: 'blunt', mult: 0.8,
-    cast(c) { const { g, P } = c; g.buff('warcry', 8 * P.dur); strike(g, circle(c.x, c.y, 120 * P.area), hitOf(c, 0.8, { push: 160, poise: 60, slow: 2.5 }), { los: false }); g.fx({ k: 'ring', art: 'warcry', x: c.x, y: c.y, r: 120 * P.area }); } }),
+  S({ id: 'warcry', name: '雄叫び', fam: 'great', desc: '周囲の敵をひるませ、自分の攻めと守りを強める。', cost: 20, cd: 14, wind: 0.1, end: 0.4, pose: 'warcry', tags: ['self', 'area'], type: 'blunt', mult: 0.8,
+    cast(c) { const { g, P } = c; g.buff('warcry', cryTime(P)); strike(g, circle(c.x, c.y, 120 * P.area), hitOf(c, 0.8, { push: 160, poise: 60, slow: 2.5 }), { los: false }); g.fx({ k: 'ring', art: 'warcry', x: c.x, y: c.y, r: 120 * P.area }); } }),
   // ───── 槍
   S({ id: 'pierce', name: '貫き', fam: 'spear', desc: '一息に突き抜け、列になった敵をすべて貫く。', cost: 15, cd: 0.4, wind: 0.12, end: 0.42, pose: 'pierce', tags: ['melee', 'dir'], type: 'pierce', mult: 2.7,
     cast(c) { const { g, P } = c, r = 150 * P.area; fan(1 + P.n, 0.3, (o) => { strike(g, line(c.x, c.y, c.dir + o, r, 13), hitOf(c, 2.7, { push: 90, poise: 24, stop: 4, bleed: 0.25 })); g.fx({ k: 'thrust', art: 'pierce', x: c.x, y: c.y, a: c.dir + o, r, type: P.type }); }); } }),
@@ -204,7 +205,7 @@ const LIST: Skill[] = [
       });
     } }),
   // ───── 鈍器
-  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から叩き潰す。体勢を深く崩し、しばらく受けるダメージを増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'crush', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
+  S({ id: 'crush', name: '砕き', fam: 'mace', desc: '頭上から打ち下ろす。体勢を深く崩し、敵の受ける傷を増やす。', cost: 16, cd: 1, wind: 0.17, end: 0.48, pose: 'crush', tags: ['melee', 'dir', 'area'], type: 'blunt', mult: 4.1,
     cast(c) { const { g, P } = c, x = c.x + Math.cos(c.dir) * 28, y = c.y + Math.sin(c.dir) * 28; strike(g, circle(x, y, 38 * P.area), hitOf(c, 4.1, { push: 120, poise: 110, stop: 6, mark: 4 })); g.fx({ k: 'slam', art: 'crush', x, y, a: c.dir, r: 38 * P.area, type: P.type }); } }),
   S({ id: 'toll', name: '鐘鳴らし', fam: 'mace', desc: '地を鳴らし、三つの輪を外へ広げる。輪はそれぞれ別に当たる。', cost: 24, cd: 4, wind: 0.18, end: 0.5, pose: 'toll', tags: ['area', 'self'], type: 'blunt', mult: 2,
     cast(c) { const { g, P } = c, n = 3 + P.n; g.fx({ k: 'tollbell', art: 'tollBell', x: c.x, y: c.y, r: 30 }); for (let i = 0; i < n; i++) g.after(i * 0.16, () => { const r = (46 + i * 42) * P.area; strike(g, ring(c.x, c.y, r, r - 46 * P.area), hitOf(c, 2, { push: 130, poise: 34, stop: 2 }), { los: false }); g.fx({ k: 'ring', art: 'toll', x: c.x, y: c.y, r, type: P.type }); }); } }),
@@ -227,19 +228,19 @@ const LIST: Skill[] = [
         if (f.state === 'stagger') f.stateT = f.rank < 3 ? Math.min(f.stateT, 0.15) : f.stateT - BREAK_TIME;
       }
     } }),
-  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。7秒間、歩くたびにまわりを打つ。立ち止まると揺れは止まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'tremor', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
+  S({ id: 'tremor', name: '震え足', fam: 'mace', desc: 'ひと踏みして足元を揺らす。歩くと揺れが続き、止まると収まる。', cost: 28, cd: 12, wind: 0.12, end: 0.36, pose: 'tremor', tags: ['self', 'area'], type: 'blunt', mult: 1.4,
     cast(c) {
-      const { g, P } = c, left = { n: Math.round(12 * P.dur) - 1 }; let from = g.hero.walk;
+      const { g, P } = c, left = { n: tremorSteps(P) - 1 }; let from = g.hero.walk;
       const stomp = (): void => { const p = g.hero; strike(g, circle(p.x, p.y, 58 * P.area), hitOf(c, 1.4, { push: 50, poise: 26, far: true }), { los: false }); g.fx({ k: 'ring', art: 'tremor', x: p.x, y: p.y, r: 58 * P.area, type: P.type }); };
       stomp();
-      g.during(7 * P.dur, () => {
+      g.during(tremorTime(P), () => {
         if (g.hero.dead > 0 || left.n <= 0 || Math.abs(g.hero.walk - from) < 1.7) return;
         from = g.hero.walk;
         left.n--;
         stomp();
         if (P.f.has('anvil') && !c.repeat) g.relics.iron.step(g);
       });
-      g.buff('tremor', 7 * P.dur);
+      g.buff('tremor', tremorTime(P));
     } }),
   // ───── 弓
   S({ id: 'volley', name: '連ね矢', fam: 'bow', desc: '扇に五本の矢を放つ。寄られた時ほどまとめて当たる。', cost: 14, cd: 0, wind: 0.11, end: 0.36, pose: 'volley', tags: ['shot', 'dir'], type: 'pierce', mult: 1.1,
@@ -380,13 +381,13 @@ const LIST: Skill[] = [
     cast(c) {
       const { g, P, x, y } = c, r = 80 * P.area;
       g.fx({ k: 'smokeout', art: 'smokeBloom', x, y, r });
-      g.patch('smoke', x, y, r, 6 * P.dur, hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0 }), 0.5);
+      g.patch('smoke', x, y, r, smokeTime(P), hitOf(c, 0.25, { slow: 1.2, poise: 6, push: 0 }), SMOKE_INTERVAL);
       if (P.f.has('sieve') && !c.repeat) {
-        g.relics.alchemy.mask = { kit: P.kit ?? g.kit, x, y, r, t: 6 * P.dur, taken: 0, inside: true, power: g.power('taint', 'fire', ['area'], P.kit) * P.dmg };
+        g.relics.alchemy.mask = { kit: P.kit ?? g.kit, x, y, r, t: smokeTime(P), taken: 0, inside: true, power: g.power('taint', 'fire', ['area'], P.kit) * P.dmg };
       }
     } }),
   // ───── 祈り
-  S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '狙った敵に光を落とす。印を残し、受けるダメージを増やす。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'smite', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
+  S({ id: 'smite', name: '裁きの光', fam: 'prayer', desc: '敵に光の印を刻む。印が残る間、敵が受ける傷が増す。', cost: 14, cd: 0.3, wind: 0.12, end: 0.36, pose: 'smite', tags: ['aim', 'area'], type: 'holy', mult: 2.5,
     cast(c) {
       const { g, P } = c;
       const blow = (x: number, y: number, k: number) => {
@@ -405,10 +406,10 @@ const LIST: Skill[] = [
         blow(p.x, p.y, 0.65);
       });
     } }),
-  S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: 'ダメージを受け止める護りをまとう。破れる時、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'aegis', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
+  S({ id: 'aegis', name: '護りの祈り', fam: 'prayer', desc: '護りで傷を防ぐ。破れた時も、時間切れの時も、まわりを打つ。', cost: 24, cd: 10, wind: 0.08, end: 0.34, pose: 'aegis', tags: ['self', 'guard', 'area'], type: 'holy', mult: 2,
     cast(c) { c.g.relics.prayers.guard(c, hitOf(c, 2, { push: 220, poise: 60 })); } }),
   S({ id: 'nova', name: '巡りの祈り', fam: 'prayer', desc: '光の輪を広げ、敵を退け、当たった数だけ体力を回復する。', cost: 26, cd: 5, wind: 0.13, end: 0.4, pose: 'nova', tags: ['self', 'area'], type: 'holy', mult: 2,
-    cast(c) { const { g, P } = c, seen = new Set<number>(); for (let i = 0; i < 6; i++) g.after(i * 0.04, () => { const r = (24 + i * 20) * P.area; const got = strike(g, circle(c.x, c.y, r), hitOf(c, 2, { push: P.pull ? 0 : 170, poise: 30, stop: 1 }), { seen, los: false }); if (got.length) g.heal(g.stats.hp * 0.022 * got.length, true); }); g.fx({ k: 'nova', art: 'nova', x: c.x, y: c.y, r: 124 * P.area, type: P.type }); } }),
+    cast(c) { const { g, P } = c, seen = new Set<number>(); for (let i = 0; i < 6; i++) g.after(i * 0.04, () => { const r = (24 + i * 20) * P.area; const got = strike(g, circle(c.x, c.y, r), hitOf(c, 2, { push: P.pull ? 0 : 170, poise: 30, stop: 1 }), { seen, los: false }); if (got.length) g.heal(novaHeal(g.stats) * got.length, true); }); g.fx({ k: 'nova', art: 'nova', x: c.x, y: c.y, r: 124 * P.area, type: P.type }); } }),
   S({ id: 'hammers', name: '降る鐘', fam: 'prayer', desc: '狙った所のまわりへ、光の鐘をつぎつぎに落とす。', cost: 30, cd: 7, wind: 0.16, end: 0.44, pose: 'hammers', tags: ['aim', 'area'], type: 'holy', mult: 2.4,
     cast(c) {
       const { g, P } = c, hung = P.f.has('hanging');
@@ -430,7 +431,7 @@ const LIST: Skill[] = [
       const { g, P } = c;
       fan(1 + P.n, 40, o => {
         const a = c.dir + Math.PI / 2;
-        const w = g.summon('shade', c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, 14 * P.dur, hitOf(c, 1.6, { push: 110, poise: 30 }), (P.kit ?? g.kit).stats.hp * 0.9);
+        const w = g.summon('shade', c.ax + Math.cos(a) * o, c.ay + Math.sin(a) * o, shadeTime(P), hitOf(c, 1.6, { push: 110, poise: 30 }), shadeLife((P.kit ?? g.kit).stats));
         g.fx({ k: 'shaderise', art: 'warden', x: w.x, y: w.y });
       });
       if (P.f.has('pincer') && !c.repeat) g.relics.dead.wings(c, hitOf(c, 0.96, { push: 46, poise: 22 }));
@@ -439,7 +440,7 @@ const LIST: Skill[] = [
   S({ id: 'raise', name: '骸起こし', fam: 'taint', desc: '近くの骸を起こして従える。骸は、自分の打った敵へ群がる。気力は要らず、体力を払う。', cost: 0, hp: 0.07, cd: 0.6, wind: 0.14, end: 0.38, pose: 'raise', tags: ['ally', 'aim'], type: 'taint', mult: 0.95,
     cast(c) {
       const { g, P } = c, stats = (P.kit ?? g.kit).stats, crowned = P.f.has('crown');
-      const cap = crowned ? 9 : 5, n = Math.min(crowned ? 4 : 2, cap - g.allies.filter(a => a.kind === 'thrall').length);
+      const n = Math.min(thrallCount(P), thrallLimit(P) - g.allies.filter(a => a.kind === 'thrall').length);
       let count = 0;
       for (const b of g.corpses(c.ax, c.ay, 210)) {
         if (count >= n) break;
@@ -447,7 +448,7 @@ const LIST: Skill[] = [
         g.takeCorpse(b);
         g.fx({ k: 'raise', art: 'raise', x: b.x, y: b.y });
         const role = crowned ? g.allies.some(a => a.role === 'king') ? 'heir' : 'king' : undefined;
-        g.summon('thrall', b.x, b.y, 24 * P.dur, hitOf(c, 0.95, { push: 40, poise: 12 }), stats.hp * 0.5 * P.dmg * (1 + stats.ally / 100), role);
+        g.summon('thrall', b.x, b.y, thrallTime(P), hitOf(c, 0.95, { push: 40, poise: 12 }), thrallLife(stats, P), role);
         count++;
       }
       if (!count) {
@@ -523,7 +524,7 @@ const LIST: Skill[] = [
       c.g.relics.dead.detonate(c, mult => hitOf(c, mult, { push: 130, poise: 34, rot: 0.25, stop: 2 }));
     } }),
   S({ id: 'shroud', name: '穢れの衣', fam: 'taint', desc: '切り替え。まとう間、まわりの敵が腐り、自分の体力も減り続ける。脱ぐと、溜まった腐りが一度に弾ける。', cost: 0, cd: 1, wind: 0.05, end: 0.26, pose: 'shroud', tags: ['self', 'area', 'patch'], type: 'taint', mult: 0.7,
-    cast(c) { const { g, P } = c; g.works.eat = 1.4; g.fx({ k: 'shroudon', art: 'shroud', x: c.x, y: c.y, r: 60 }); g.toggle('shroud', { r: 82 * P.area, hit: hitOf(c, 0.7, { rot: 0.15, poise: 3, push: 0, stop: 0 }), hp: P.f.has('painless') ? 0 : 0.02 }); } }),
+    cast(c) { const { g, P } = c; g.works.eat = 1.4; g.fx({ k: 'shroudon', art: 'shroud', x: c.x, y: c.y, r: 60 }); g.toggle('shroud', { r: 82 * P.area, hit: hitOf(c, 0.7, { rot: 0.15, poise: 3, push: 0, stop: 0 }), hp: shroudDrain(P) }); } }),
 ];
 
 // 大割りは着地の一打、跳び退き突きは離れ際の一打。歩きや続く攻撃は足が着いてから。
