@@ -77,7 +77,7 @@ export const DUEL_NOTES: Record<string, Record<string, string>> = {
   },
   ferryman: {
     last: '舟は渦を巻きながら岸を離れる。中央へ着いた時だけ、こちらへ真っすぐ漕ぎ出す。',
-    ferry: '舟が滑った跡は腐る。舳先を繋ぎ杭へ誘い、止まった所を脇から狙う。',
+    ferry: '舟が滑った跡は腐る。船首を繋ぎ杭へ誘い、止まった所を脇から狙う。',
     coins: '銅貨が戻る時は綱も戻る。盾を向けるなら、行きと帰りで向きを変える。',
   },
   broodmother: {

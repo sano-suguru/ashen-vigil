@@ -38,9 +38,9 @@ export function prepare(g: Game, d: Defeat) {
   if (id) {
     const { spirit } = forecast(g, id);
     if (spirit > 0 && spirit <= g.stats.spirit) {
-      const price = `今の「${SKILLS[id].name}」に気力 ${Math.ceil(spirit)}。`;
+      const price = `今の「${SKILLS[id].name}」に気力${Math.ceil(spirit)}。`;
       const timing = !short && id === 'aegis' && d.skills.aegis && !d.ward
-        ? '今回は被弾前に切れた。大振りの直前に唱えてみる。'
+        ? '護りで防いだ傷はない。敵が振りかぶる時に唱えてみる。'
         : short ? '気力が戻るまで通常攻撃でつなぐ。' : '攻撃に使い切らず、一回分を残す。';
       return { slot: slot(id), note: price + timing };
     }
